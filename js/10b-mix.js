@@ -34,7 +34,7 @@ const MIXCFG = {
 };
 const MIX = { bad: new Set(), recipes: [], busy: false, viz: null, vizFail: false, ready: null, share: MIXCFG.share, st: { made: 0, rejected: 0, auto: 0, why: {} } };
 const isMix = n => typeof n === 'string' && n.indexOf('Mix · ') === 0;
-const isOwn = n => EIGEN.has(n) || !!(presets[n] && presets[n].lens);   // Build 129: eigene Visuals und ihre Linsen-Varianten (nie Mix-Eltern)
+const isOwn = n => EIGEN.has(n) || !!(presets[n] && (presets[n].lens || presets[n].bk));   // eigene Visuals, ihre Linsen-Varianten (129) und Baukasten-Visuals (130): nie Mix-Eltern
 const mixQs = s => { const o = new Set(); String(s || '').replace(/\bq(\d+)\b/g, (m, d) => { o.add(+d); return m; }); return o; };
 const mixShort = n => { const s = String(n).replace(/^[_$\s]+/, '').split(/ - | · /).pop().replace(/\s*[\[(].*$/, '').trim() || String(n); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
 const mixFormsQ = p => [].concat(p.shapes || [], p.waves || []).filter(x => x && x.baseVals && x.baseVals.enabled !== 0)
@@ -252,18 +252,7 @@ window.mixAuto = mixAuto;
 // Das Ergebnis ist ein eigenes Preset „<Visual> + <Linse>“ mit p.lens = { base, lens, seed }. Stern = Rezept (nmd:linsen), nach dem Neustart gleich.
 // Geprüft wird wie beim Mix im kleinen Prüf-Visualizer, aber relativ: die Linse darf das Bild nicht deutlich dunkler machen als das Visual ohne Linse
 // (eigene Visuals sind oft dunkel, die festen Mix-Grenzen würden sie verwerfen). Passt keine Linse, kommt nur die neue Variante.
-const EIUVC = 'vec2 eiUvc() { return (gl_FragCoord.xy - 0.5 * u_res) / u_res.y; }';
-const LENS_ROT = 'float cs = cos(k), sn = sin(k); return vec2(cs * c.x - sn * c.y, sn * c.x + cs * c.y);';
-const LENS = {                                                     // c: Bildpunkt um die Mitte, Höhe -0,5 … 0,5 (wie eiUvc)
-  'Kaleidoskop 6': 'float r = length(c), a = atan(c.y, c.x) + time * 0.05, s = 6.2831853 / 6.0; a = mod(a, s); a = abs(a - 0.5 * s); return r * vec2(cos(a), sin(a));',
-  'Kaleidoskop 8': 'float r = length(c), a = atan(c.y, c.x) - time * 0.04, s = 6.2831853 / 8.0; a = mod(a, s); a = abs(a - 0.5 * s); return r * vec2(cos(a), sin(a));',
-  'Spiegel': 'return vec2(abs(c.x), c.y);',
-  'Kacheln': 'vec2 w = vec2(u_res.x / u_res.y, 1.0); vec2 u = c * 2.0 / w + 0.5; u = 1.0 - abs(1.0 - mod(u, 2.0)); return (u - 0.5) * w;',
-  'Fischauge': 'return c * (0.55 + 0.9 * dot(c, c));',
-  'Wirbel': 'float k = (1.0 - smoothstep(0.0, 0.8, length(c))) * (1.6 + 2.2 * u_bass); ' + LENS_ROT,
-  'Pixel': 'float g = (1.0 / 56.0) * (1.0 + 1.5 * u_beat); return (floor(c / g) + 0.5) * g;',
-  'Drehung': 'float k = time * 0.12 + 0.25 * sin(time * 0.3); ' + LENS_ROT
-};
+const EIUVC = window.BK.EIUVC, LENS = window.BK.LINSEN;              // Build 130: Linsen stehen im Baukasten (baukasten.js), hier dieselben
 const LENSCFG = { tries: 4, darkShare: 0.5, darkMin: 3, diffMin: 2, diffLuma: 4 };
 // tries: so viele Linsen höchstens pro Druck; darkShare/darkMin: mit Linse mindestens halb so hell wie ohne (und über 3 von 255);
 // diffMin: mittlere Änderung gegenüber ohne Linse (0-255), sonst sieht man die Linse nicht (gemessen: das Phrasen-Mandala ist am Phrasenanfang
@@ -331,6 +320,78 @@ function lensShow(m, tag) {
   if (window.toast) toast(m.r.lens ? 'Neue Variante mit Linse: ' + m.r.lens : 'Neue Variante', 2600);
   return true;
 }
+// ===== Build 130 (Emmo: Baukasten): Mix auf einem Baukasten-Visual = „Geschwister“ =====
+// Visuals aus Bausteinen (p.bk, baukasten.js) tauschen beim Mix 1 oder 2 Bausteine gegen andere: Farbe (35 %), Raum (30 %, die Linsen),
+// Licht (20 %), Form (15 %), dazu eine neue Variante (Zufallswerte). Geprüft gegen das laufende Visual wie „Formen dazu“: nicht dunkler (50 %),
+// nicht toter (LIVE), sichtbar anders (Änderung ab 2). Bis 6 Versuche, sonst nur eine neue Variante. Name „Bau · Form · Farbe · Raum · Licht“.
+const BKCFG = { tries: 6, slots: [['farbe', 0.35], ['raum', 0.30], ['licht', 0.20], ['form', 0.15]], dark: 0.5, diffMin: 2, diffLuma: 4 };
+const BK_TAB = { form: window.BK.FORM, farbe: window.BK.FARBE, raum: window.BK.RAUM, licht: window.BK.LICHT };
+const BK_WORT = { form: 'Form', farbe: 'Farbe', raum: 'Raum', licht: 'Licht' };
+function bkSlots() {
+  const pool = BKCFG.slots.slice(), out = [], n = Math.random() < 0.5 ? 1 : 2;
+  while (out.length < n && pool.length) {
+    let x = Math.random() * pool.reduce((a, q) => a + q[1], 0), i = 0;
+    while (i < pool.length - 1 && (x -= pool[i][1]) > 0) i++;
+    out.push(pool.splice(i, 1)[0][0]);
+  }
+  return out;
+}
+function bkMutate(cur) {
+  const r = { form: cur.form, farbe: cur.farbe, raum: cur.raum || 'normal', licht: cur.licht, seed: lensSeed() }, changed = [];
+  for (const k of bkSlots()) { const opts = Object.keys(BK_TAB[k]).filter(v => v !== r[k]); if (!opts.length) continue; r[k] = opts[Math.floor(Math.random() * opts.length)]; changed.push(k); }
+  return { r, changed };
+}
+const bkWas = (k, v) => BK_WORT[k] + ' ' + BK_TAB[k][v].name;
+function bkName(r) {
+  const base = window.BK.name(r);
+  for (let i = 1; i < 99; i++) {
+    const n = i === 1 ? base : base + ' ' + i, p = presets[n];
+    if (!p || !favs.has(n) || (p.bk && p.bk.seed && p.bk.seed.join() === r.seed.join())) return n;   // ohne Stern wird die alte Fassung ersetzt
+  }
+  return base + ' ' + Date.now();
+}
+async function bkFind(from, tag) {
+  const cur = presets[from].bk, b0 = await mixCheck(presets[from], true);
+  for (let t = 0; t < BKCFG.tries; t++) {
+    const { r, changed } = bkMutate(cur), p = window.BK.visual(r);
+    if (!p || !changed.length) continue;
+    if (b0.skip) return { r, p, changed, c: { ok: true, skip: true } };
+    const c = await mixCheck(p, true);
+    const d = b0.px && c.px ? plusDiff(c.px, b0.px) : 99; delete c.px;
+    c.base = b0.luma; c.baseMove = b0.move; c.diff = +d.toFixed(1);
+    c.why = c.why === 'Fehler' ? 'Fehler' : c.luma < Math.max(3, BKCFG.dark * b0.luma) ? 'dunkler' : c.move < LIVE.share * b0.move ? 'tot'
+      : (b0.luma >= BKCFG.diffLuma && d < BKCFG.diffMin) ? 'kaum anders' : '';
+    c.ok = !c.why;
+    if (!c.ok) { MIX.st.why['bau-' + c.why] = (MIX.st.why['bau-' + c.why] || 0) + 1; rea(tag + ' verworfen (' + c.why + ', Helligkeit ' + c.luma + ' statt ' + c.base + ', Bewegung ' + c.move + ' statt ' + c.baseMove + ', Änderung ' + c.diff + '): ' + changed.map(k => bkWas(k, r[k])).join(', ')); continue; }
+    return { r, p, changed, c };
+  }
+  const r = { form: cur.form, farbe: cur.farbe, raum: cur.raum || 'normal', licht: cur.licht, seed: lensSeed() };   // nichts passte: nur neue Variante
+  return { r, p: window.BK.visual(r), changed: [], c: { ok: true, nurVariante: true } };
+}
+function bkShow(m, tag) {
+  if (!m || !m.p) return false;
+  const n = bkName(m.r); presets[n] = m.p; tunedCache.delete(n);
+  if (!loadByName(n, MIXCFG.blend, true, 'm')) { MIX.st.why.laden = (MIX.st.why.laden || 0) + 1; return false; }
+  MIX.st.bau = (MIX.st.bau || 0) + 1;
+  const was = m.changed.map(k => bkWas(k, m.r[k]));
+  erg(tag + ': ' + n + (was.length ? ' · getauscht: ' + was.join(', ') : ' · nur neue Variante (kein Tausch passte)') + ' · Variante ' + m.r.seed.join(', ') +
+    (m.c.skip ? ' · ungeprüft' : m.c.nurVariante ? '' : ' · geprüft (Helligkeit ' + m.c.luma + ' statt ' + m.c.base + ', Bewegung ' + m.c.move + ' statt ' + m.c.baseMove + ', Änderung ' + m.c.diff + ')'));
+  if (window.toast) toast(was.length ? 'Neu gebaut: ' + was.join(', ') : 'Neue Variante', 2600);
+  return true;
+}
+// Rezepte: Baukasten-Visuals mit Stern bleiben (nmd:baukasten: Name und Rezept mit Zufallswerten)
+function bkSave() {
+  const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.bk && !EIGEN.has(n)) keep.push({ n, bk: p.bk }); }
+  store.set('baukasten', keep);
+}
+{ const saved = store.get('baukasten', []); let ok = 0, lost = 0;
+  if (Array.isArray(saved)) for (const x of saved) {
+    if (!x || typeof x.n !== 'string' || !x.bk || typeof x.bk !== 'object') continue;
+    const p = window.BK.visual(x.bk); if (p) { presets[x.n] = p; ok++; } else { lost++; favs.delete(x.n); }
+  }
+  if (ok || lost) rea('Baukasten-Visuals mit Stern: ' + ok + ' gebaut' + (lost ? ', ' + lost + ' mit unbekanntem Baustein (entfernt)' : '')); }
+$('fav').addEventListener('click', () => { if ((presets[curName] && presets[curName].bk && !EIGEN.has(curName)) || store.get('baukasten', []).some(x => x && !favs.has(x.n))) bkSave(); });
+
 // Rezepte: Varianten mit Stern bleiben (nmd:linsen, nur Name, Visual, Linse und die vier Zufallswerte)
 function lensSave() {
   const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.lens) keep.push({ n, base: p.lens.base, lens: p.lens.lens, seed: p.lens.seed }); }
@@ -358,7 +419,12 @@ async function mixNow() {
     if (MIX.busy) return false;
   }
   const from = curName;
-  if (from && isOwn(from)) {                                         // Build 129: eigenes Visual → neue Variante + Linse
+  if (from && isOwn(from) && presets[from].bk) {                     // Build 130: Baukasten-Visual → Geschwister (Bausteine tauschen)
+    MIX.busy = true; busy(true);
+    try { return bkShow(await bkFind(from, 'Mix · Baukasten'), 'Mix · Baukasten'); }
+    finally { MIX.busy = false; busy(false); }
+  }
+  if (from && isOwn(from)) {                                         // Build 129: übrige eigene Visuals → neue Variante + Linse
     const base = EIGEN.has(from) ? from : presets[from].lens.base;
     MIX.busy = true; busy(true);
     try { return lensShow(await lensFind(base, from, 'Mix · Linse'), 'Mix · Linse'); }
@@ -383,7 +449,7 @@ async function mixNow() {
 }
 
 // Protokoll: einmal pro Minute, wenn Mixe kamen
-setInterval(() => { const S = MIX.st; if (!S.made && !S.rejected && !S.lens) return; erg('Mix (letzte Minute): ' + S.made + ' gezeigt, davon ' + S.auto + ' automatisch, ' + S.rejected + ' verworfen' + (S.lens ? ', ' + S.lens + ' Varianten eigener Visuals' : '') + (Object.keys(S.why).length ? ' (' + Object.entries(S.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ' · Anteil ' + Math.round(MIX.share * 100) + ' %' + (S.chkN ? ' · Prüfen hielt die Seite Ø ' + Math.round(S.chkSum / S.chkN) + ' ms an, längstes ' + Math.round(S.chkMax) + ' ms (' + S.chkN + ' Prüfungen)' : '')); MIX.st = { made: 0, rejected: 0, auto: 0, why: {} }; }, 60000);
+setInterval(() => { const S = MIX.st; if (!S.made && !S.rejected && !S.lens && !S.bau) return; erg('Mix (letzte Minute): ' + S.made + ' gezeigt, davon ' + S.auto + ' automatisch, ' + S.rejected + ' verworfen' + (S.lens ? ', ' + S.lens + ' Varianten eigener Visuals' : '') + (S.bau ? ', ' + S.bau + ' aus dem Baukasten' : '') + (Object.keys(S.why).length ? ' (' + Object.entries(S.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ' · Anteil ' + Math.round(MIX.share * 100) + ' %' + (S.chkN ? ' · Prüfen hielt die Seite Ø ' + Math.round(S.chkSum / S.chkN) + ' ms an, längstes ' + Math.round(S.chkMax) + ' ms (' + S.chkN + ' Prüfungen)' : '')); MIX.st = { made: 0, rejected: 0, auto: 0, why: {} }; }, 60000);
 
 // ===== Rezepte: Mixe mit Stern bleiben =====
 function mixSave() {
@@ -399,4 +465,4 @@ function mixSave() {
   if (ok || lost) rea('Mixe mit Stern: ' + ok + ' gebaut' + (lost ? ', ' + lost + ' ohne Eltern (entfernt)' : '')); }
 $('fav').addEventListener('click', () => { if (isMix(curName) || MIX.recipes.some(r => !favs.has(r.n))) mixSave(); });   // läuft nach dem Stern-Knopf (js/05): Stern gesetzt = Rezept speichern, weg = löschen
 { const b = $('mixBtn'); if (b) { b.hidden = false; b.addEventListener('click', () => { mixNow(); }); } }
-window.__MIX = MIX; window.mixNow = mixNow; window.mixBuild = mixBuild; window.plusBuild = plusBuild; window.mixMove = mixMove; window.lensBuild = lensBuild; window.lensFind = lensFind; window.LENS = LENS; window.mixPrepare = mixPrepare; window.mixJudge = mixJudge;
+window.__MIX = MIX; window.mixNow = mixNow; window.mixBuild = mixBuild; window.plusBuild = plusBuild; window.mixMove = mixMove; window.lensBuild = lensBuild; window.bkFind = bkFind; window.bkMutate = bkMutate; window.lensFind = lensFind; window.LENS = LENS; window.mixPrepare = mixPrepare; window.mixJudge = mixJudge;

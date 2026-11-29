@@ -125,7 +125,7 @@ function wegBack(n, show) {
 }
 function wegNow() {
   const n = curName; if (!n || !viz) return false;
-  if (presets[n] && presets[n].lens) {                                // Build 129: Variante mit Linse kommt ohnehin nicht von selbst wieder
+  if (presets[n] && (presets[n].lens || (presets[n].bk && !EIGEN.has(n)))) {   // Build 129/130: Variante mit Linse oder aus dem Baukasten kommt ohnehin nicht von selbst wieder
     erg('Ausgeblendet: Variante „' + n + '“ (kommt nicht wieder, das Visual selbst bleibt)');
     gfxPop('ban', 'ban'); nextPreset(1.0, undefined, false, 'v'); toast('Diese Variante kommt nicht wieder');
     return true;

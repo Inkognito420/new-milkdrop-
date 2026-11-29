@@ -843,10 +843,19 @@ const SZ = {
       const out = { ok, n: curName, basis: p && p.lens && p.lens.base, linse: p && p.lens && p.lens.lens, toast: $('toastTxt').textContent };
       if (p && p.lens) { if (!favs.has(curName)) $('fav').click(); out.comp = p.comp; out.saved = store.get('linsen', []).map(x => x.n); out.anker = p.mix ? 'gekreuzt' : null; out.eigenHot = !!document.querySelector('#ownList') && (ownBuild(), !!document.querySelector('#ownList button.hot[data-n="' + N + '"]')); }
       return out; });
+    const bau = await page.evaluate(async () => {   // Build 130: Mix auf einem Baukasten-Visual = Geschwister (1-2 Bausteine getauscht), Stern = Rezept (nmd:baukasten)
+      const g0 = guard; guard = false; const N = 'Eigen · Peak · Strahlen', R0 = presets[N].bk; auto = false; loadByName(N, 0);
+      const ok = await mixNow(), p = presets[curName]; guard = g0;
+      const out = { ok, n: curName, bk: p && p.bk, toast: $('toastTxt').textContent };
+      if (p && p.bk) { out.getauscht = ['form', 'farbe', 'raum', 'licht'].filter(k => p.bk[k] !== (R0[k] || 'normal')); if (!favs.has(curName)) $('fav').click(); out.comp = p.comp; out.saved = store.get('baukasten', []).map(x => x.n); out.kreuz = !!p.mix; }
+      return out; });
     const star = await page.evaluate(n => { if (!/^Mix · /.test(curName) && /^Mix · /.test(n || '')) loadByName(n, 0); if (!/^Mix · /.test(curName)) return null; if (!favs.has(curName)) $('fav').click(); return { n: curName, saved: store.get('mixe', []).map(x => x.n) }; }, am.abschnitt);
     await page.reload(); await page.waitForFunction(() => window.__AM_STEP === 16, null, { timeout: 30000 });
     const back = star && await page.evaluate(n => ({ da: !!presets[n], fav: favs.has(n), laden: loadByName(n, 0) }), star.n);
     const lnBack = ln.comp && await page.evaluate(n => ({ gleich: presets[n] && presets[n].comp, fav: favs.has(n), laden: loadByName(n, 0) }), ln.n);
+    const bauBack = bau.comp && await page.evaluate(n => ({ gleich: presets[n] && presets[n].comp, fav: favs.has(n), laden: loadByName(n, 0) }), bau.n);
+    console.log('       (Info) Baukasten-Mix: ' + JSON.stringify(Object.assign({}, bau, { comp: !!bau.comp })));
+    check('Mix auf einem Baukasten-Visual (Build 130): „Geschwister“ mit 1-2 getauschten Bausteinen (oder, wenn keiner passt, eine neue Variante), Name „Bau · …“, keine Kreuzung; Stern speichert das Rezept, nach dem Neuladen gleich (gleicher Shader), mit Stern, lässt sich laden', bau.ok && /^Bau · /.test(bau.n) && !bau.kreuz && (bau.getauscht.length >= 1 && bau.getauscht.length <= 2 ? /Neu gebaut/.test(bau.toast) : /Variante/.test(bau.toast)) && bau.saved.includes(bau.n) && bauBack && bauBack.gleich === bau.comp && bauBack.fav && bauBack.laden, JSON.stringify(Object.assign({}, bau, { comp: !!bau.comp, bauBack: bauBack && { gleich: bauBack.gleich === bau.comp, fav: bauBack.fav, laden: bauBack.laden } })));
     console.log('       (Info) Linse: ' + JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp })));
     check('Mix auf einem eigenen Visual (Build 129): neue Variante mit Linse („<Visual> + <Linse>“, Meldung), kein Kreuzen (kein Anker); Stern speichert das Rezept, nach dem Neuladen ist die Variante gleich (gleicher Shader), hat ihren Stern und lässt sich laden; „Eigene“ markiert das Visual', ln.ok && ln.basis === 'Eigen · Peak · Klangkörper' && /^Eigen · Peak · Klangkörper \+ /.test(ln.n) && /Variante/.test(ln.toast) && ln.anker === null && ln.saved.includes(ln.n) && ln.eigenHot && lnBack && lnBack.gleich === ln.comp && lnBack.fav && lnBack.laden, JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp, lnBack: lnBack && { gleich: lnBack.gleich === ln.comp, fav: lnBack.fav, laden: lnBack.laden } })));
     check('Mix: Stern speichert das Rezept (nmd:mixe), nach dem Neuladen ist der Mix wieder da, hat seinen Stern und lässt sich laden', star && star.saved.includes(star.n) && back.da && back.fav && back.laden, JSON.stringify({ star, back }));
@@ -914,7 +923,7 @@ const SZ = {
       // Halten = Freeze wie bisher
       ptr('pointerdown', 1, 300, 300); await w(520); out.halten = frozen === true; ptr('pointerup', 1, 300, 300); out.loslassen = frozen === false;
       // Mix auf einem eigenen Visual: Hinweis, das Bild bleibt
-      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === true && presets[curName] && presets[curName].lens && presets[curName].lens.base === E && /Variante/.test(toastTxt());   // Build 129
+      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === true && presets[curName] && ((presets[curName].lens && presets[curName].lens.base === E) || (presets[curName].bk && /^Bau · /.test(curName))) && /Variante|Neu gebaut/.test(toastTxt());   // Build 129/130
       out.fehler = LOG.filter(l => l.k === 'x').map(l => l.x);
       return out;
     });
@@ -986,6 +995,33 @@ const SZ = {
       console.log('       (Info) Linsen (echte Kopie, 128×72): ' + JSON.stringify(L));
       check('Variante + Linse (Build 129): alle 13 eigenen Visuals mit allen 8 Linsen bauen, übersetzen und verlinken (kein GL-Fehler); höchstens jede zehnte Linse macht das Bild deutlich dunkler oder ändert es kaum, und die Prüfung beim Drücken lässt so eine nicht durch (Phrasen-Mandala, viermal)',
         !L.keinViz && L.n === 104 && !L.nichtGebaut.length && !L.linkFehler.length && L.dunkel.length + L.gleich.filter(x => !/dunkel/.test(x)).length <= 10 && L.schutzOk && L.logFehler === 0, JSON.stringify(L)); }
+    { const B = await page.evaluate(async () => {   // Build 130: Baukasten. Die fünf zerlegten Visuals zeichnen wie die alten Shader (test/eigene-alt.json), alle Bausteine übersetzen
+        const alt = await (await fetch('test/eigene-alt.json')).json(), seed = [0.21, 0.67, 0.43, 0.88], v = BK.seedVec(seed), out = { vergleich: {}, linkFehler: [], n: 0 };
+        const prng = s0 => { let a = s0 >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+        const mkViz = () => { const r0 = Math.random; Math.random = prng(12345); const c = document.createElement('canvas'); c.width = 128; c.height = 72;
+          const V = BC.createVisualizer(ctx, c, { width: 128, height: 72, pixelRatio: 1, textureRatio: 1 }); Math.random = r0; return V; };
+        const read = V => { const gl = V.renderer.gl, u = new Uint8Array(128 * 72 * 4); gl.readPixels(0, 0, 128, 72, gl.RGBA, gl.UNSIGNED_BYTE, u); return u; };
+        const lose = V => { try { V.renderer.gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e) {} };
+        for (const n in alt) {
+          const o = alt[n], A = mkViz(), N = mkViz();
+          A.loadPreset({ baseVals: o.baseVals, init_eqs_str: o.init, frame_eqs_str: o.frame, pixel_eqs_str: '', warp: o.warp, comp: o.comp.split('rand_preset').join(v), shapes: BK.none(4), waves: BK.noWave(4) }, 0);
+          N.loadPreset(BK.visual(Object.assign({}, presets[n].bk, { seed })), 0);
+          for (let i = 0; i < 30; i++) { A.render({ elapsedTime: 1 / 30 }); N.render({ elapsedTime: 1 / 30 }); }
+          const a = read(A), b = read(N); let mx = 0, sum = 0, hell = 0;
+          for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(a[i + k] - b[i + k]); if (d > mx) mx = d; sum += d; hell += a[i + k]; }
+          out.vergleich[n.replace(/^Eigen · /, '')] = { max: mx, mittel: +(sum / (128 * 72 * 3)).toFixed(3), hell: +(hell / (128 * 72 * 3)).toFixed(1) };
+          lose(A); lose(N);
+        }
+        const V = mixViz(), gl = V.renderer.gl, link = () => [V.renderer.warpShader, V.renderer.compShader].every(sh => sh && sh.shaderProgram && gl.getProgramParameter(sh.shaderProgram, gl.LINK_STATUS));
+        const tryR = r => { V.loadPreset(BK.visual(Object.assign({ seed }, r)), 0); V.render({ elapsedTime: 1 / 30 }); out.n++; if (!link() || gl.getError()) out.linkFehler.push(JSON.stringify(r)); };
+        for (const f in BK.FORM) for (const c in BK.FARBE) tryR({ form: f, farbe: c, raum: 'normal', licht: 'puls' });
+        for (const r in BK.RAUM) if (r !== 'normal') tryR({ form: 'nebel', farbe: 'prisma', raum: r, licht: 'funkeln' });
+        for (const l in BK.LICHT) if (l !== 'puls') tryR({ form: 'strahlen', farbe: 'saeure', raum: 'Wirbel', licht: l });
+        return out; });
+      console.log('       (Info) Baukasten alt gegen neu (128×72, 30 Bilder, gleiche Variante): ' + JSON.stringify(B.vergleich) + ' · Bausteine übersetzt: ' + B.n);
+      const V5 = Object.values(B.vergleich);
+      check('Baukasten (Build 130): die fünf zerlegten Visuals zeichnen wie die alten Shader (höchstens 3 von 255 Unterschied an einem Punkt, im Mittel unter 0,3; die Bilder sind nicht schwarz)', V5.length === 5 && V5.every(x => x.max <= 3 && x.mittel < 0.3) && V5.filter(x => x.hell > 2).length >= 4, JSON.stringify(B.vergleich));
+      check('Baukasten: jede Form mit jeder Farbe, jeder Raum und jedes Licht übersetzt und verlinkt (37 Rezepte, kein GL-Fehler)', B.n === 37 && !B.linkFehler.length, JSON.stringify(B.linkFehler)); }
     await close();
   },
   async manifest() {

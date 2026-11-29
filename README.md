@@ -96,6 +96,15 @@ gibt es die Gruppe „Schaltzentrale“ mit sieben Reglern Kick, Acid, Raum, Pad
 Protokoll-Minutenzeile „Schaltzentrale“: Raum, Pads-Helligkeit, Acid-Verzerrung, Hats-Körnung, Bit-Salat, Einsätze, Seiten-Funken, Drops, alle Regler.
 Nicht am Handy geprüft: wie die Ebenen auf dem iPhone aussehen und was der Ausgabe-Durchgang dort kostet. Siehe `ANWEISUNG-NAECHSTER-CHAT.md`.
 
+## Build 130: Baukasten, Teil 1 (Geschwister)
+
+Emmo: „die Bausteine klingen mega, da würde ich die meiste Arbeit reinstecken, dass da richtig was geht“.
+- Neue Datei **`baukasten.js`** (vor `eigene-visuals.js` geladen, `window.BK`): eigene Visuals bestehen aus vier Bausteinen, die alle zueinander passen. **Form** (was gezeichnet wird: Strahlen, Tunnel, Nebel, Welle, Muster), **Farbe** (Pastell, Tiefe, Dunst, Säure, Prisma), **Raum** (normal oder eine der 8 Linsen aus Build 129) und **Licht** (Funkeln, Aufbau, Vignette, Puls, Puls sanft). Die Schnittstelle: `bkForm(p0, sh, out I1, out I2, out H, out X)` (Hauptlicht, Akzent, Farbton, Maske), `bkFarbe(p0, I1, I2, H, X)` (Prisma ruft die Form zweimal versetzt auf), `bkLicht(c, p0, X)`. Rezept `{ form, farbe, raum, licht, seed }`, `BK.visual(rezept)` baut das Preset (`p.bk`). Der gemeinsame Kopf (HEAD) und die Linsen stehen jetzt nur noch hier.
+- **Strahlen, Sog-Tunnel, Rumble-Nebel, 303-Welle und Säure-Kaleidoskop** entstehen aus Rezepten. Der Code jedes Bausteins ist aus dem Original übernommen. Gemessen (echte Butterchurn-Kopie, zwei Visualizer nebeneinander, gleiche Variante, 30 Bilder): **an keinem Punkt ein Unterschied** zu den alten Shadern (`test/eigene-alt.json`). Sterne und Namen bleiben.
+- **Mix auf einem Baukasten-Visual = Geschwister**: 1 oder 2 Bausteine werden getauscht (Farbe 35 %, Raum 30 %, Licht 20 %, Form 15 %), dazu eine neue Variante. Geprüft gegen das laufende Visual (nicht dunkler 50 %, nicht toter, sichtbar anders), bis 6 Versuche, sonst nur neue Variante. Name „Bau · Form · Farbe · Raum · Licht“, Stern = Rezept (`nmd:baukasten`). Die anderen acht eigenen Visuals bekommen beim Mix weiter Variante + Linse.
+- Möglich sind jetzt 5 × 5 × 9 × 5 = 1125 Kombinationen. Geprüft: jede Form mit jeder Farbe, jeder Raum, jedes Licht (37 Rezepte) übersetzt und verlinkt. Nicht geprüft: wie die Kombinationen auf dem iPhone aussehen und wirken.
+- Nächste Schritte: Build 131 die acht übrigen Visuals (mit Spur im Warp und q-Werten) zerlegen, Build 132 Generator (ganz neue Visuals aus Zufallsrezepten).
+
 ## Build 129: Mix-Knopf bringt Formen dazu, tote Mixe fallen durch, eigene Visuals bekommen Variante + Linse
 
 Emmo nach Build 128: „ab und zu sind die Kombinationen der Visuals einfach tot, es überlagert sich schlecht … anders als ich erwartet hatte“ → Punkte 1 und 2:
