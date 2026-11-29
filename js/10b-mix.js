@@ -34,6 +34,7 @@ const MIXCFG = {
 };
 const MIX = { bad: new Set(), recipes: [], busy: false, viz: null, vizFail: false, ready: null, share: MIXCFG.share, st: { made: 0, rejected: 0, auto: 0, why: {} } };
 const isMix = n => typeof n === 'string' && n.indexOf('Mix · ') === 0;
+const isOwn = n => EIGEN.has(n) || !!(presets[n] && presets[n].lens);   // Build 129: eigene Visuals und ihre Linsen-Varianten (nie Mix-Eltern)
 const mixQs = s => { const o = new Set(); String(s || '').replace(/\bq(\d+)\b/g, (m, d) => { o.add(+d); return m; }); return o; };
 const mixShort = n => { const s = String(n).replace(/^[_$\s]+/, '').split(/ - | · /).pop().replace(/\s*[\[(].*$/, '').trim() || String(n); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
 const mixFormsQ = p => [].concat(p.shapes || [], p.waves || []).filter(x => x && x.baseVals && x.baseVals.enabled !== 0)
@@ -41,8 +42,9 @@ const mixFormsQ = p => [].concat(p.shapes || [], p.waves || []).filter(x => x &&
 
 // Ein Kind bauen. r = { a, b, f } (f: 'a' oder 'b' = woher die Formen kommen). Gibt null zurück, wenn das Paar nicht passt.
 function mixBuild(r) {
+  if (r && r.f === 'plus') return plusBuild(r);                    // Build 129: „Formen dazu“ (unten)
   const A = presets[r.a], B = presets[r.b];
-  if (!A || !B || r.a === r.b || isMix(r.a) || isMix(r.b) || EIGEN.has(r.a) || EIGEN.has(r.b)) return null;   // Build 126: eigene Visuals zeichnen ihr Bild ganz im Comp, als Mix-Partner taugen sie nicht
+  if (!A || !B || r.a === r.b || isMix(r.a) || isMix(r.b) || isOwn(r.a) || isOwn(r.b)) return null;   // Build 126: eigene Visuals zeichnen ihr Bild ganz im Comp, als Mix-Partner taugen sie nicht
   if (!B.comp) return null;                                         // ohne eigenen Look bringt B nichts mit
   const need = mixQs(B.comp), aUse = mixQs((A.warp || '') + ';' + (A.pixel_eqs_str || ''));
   for (const q of need) if (aUse.has(q)) return null;               // A und B brauchen dieselben q-Werte: passt nicht zusammen
@@ -63,13 +65,13 @@ function mixBuild(r) {
   };
 }
 function mixName(r) {
-  const base = 'Mix · ' + mixShort(r.a) + ' × ' + mixShort(r.b);
-  for (let i = 1; i < 99; i++) { const n = i === 1 ? base : base + ' ' + i; const p = presets[n]; if (!p || (p.mix && p.mix.a === r.a && p.mix.b === r.b)) return n; }
+  const base = 'Mix · ' + mixShort(r.a) + (r.f === 'plus' ? ' + ' : ' × ') + mixShort(r.b);
+  for (let i = 1; i < 99; i++) { const n = i === 1 ? base : base + ' ' + i; const p = presets[n]; if (!p || (p.mix && p.mix.a === r.a && p.mix.b === r.b && p.mix.f === r.f) || (r.f === 'plus' && !favs.has(n))) return n; }
   return base + ' ' + Date.now();
 }
 // Eltern: Favoriten (Milkdrop-Presets, keine eigenen Shader, keine Mixe). Zu wenige Sterne: alle brauchbaren Presets.
 function mixParents() {
-  const ok = n => presets[n] && !EIGEN.has(n) && !isMix(n) && usable(n);
+  const ok = n => presets[n] && !isOwn(n) && !isMix(n) && usable(n);
   const fav = [...favs].filter(ok);
   return fav.length >= 2 ? { pool: fav, fav: true } : { pool: names.filter(ok), fav: false };
 }
@@ -92,7 +94,7 @@ function mixJudge(l, sd, sat, d) {
   return l < C.lumaMin ? 'schwarz' : l > C.lumaMax ? 'weiß' : d < C.moveMin ? 'steht' : (l >= C.washLuma && sd < C.washStd) ? 'blass' : (sd < C.flatStd && sat < C.flatSat) ? 'grau' : sd < C.flatAny ? 'flach' : '';
 }
 const mixTick = () => new Promise(res => requestAnimationFrame(() => res()));
-async function mixCheck(p) {
+async function mixCheck(p, keepPx) {                                // keepPx (Build 129): das letzte Prüfbild mitgeben (Linsen-Vergleich)
   const V = mixViz(); if (!V) return { ok: true, skip: true };
   const gl = V.renderer.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(4 * W * H);
   const read = () => { gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.slice(); };
@@ -116,6 +118,7 @@ async function mixCheck(p) {
   l /= n; d /= 3 * n; sat /= n; const sd = Math.sqrt(Math.max(0, l2 / n - l * l));
   const out = { luma: +l.toFixed(1), move: +d.toFixed(2), kontrast: +sd.toFixed(1), farbe: +sat.toFixed(1) };
   out.why = mixJudge(l, sd, sat, d); out.ok = !out.why;
+  if (keepPx) out.px = f40;
   return out;
 }
 
@@ -127,7 +130,11 @@ async function mixTry(r, tag) {
   const p = mixBuild(r);
   if (!p) { MIX.bad.add(key); MIX.st.why.passt = (MIX.st.why.passt || 0) + 1; return null; }
   const c = await mixCheck(p);
-  if (!c.ok) { MIX.bad.add(key); MIX.st.rejected++; MIX.st.why[c.why] = (MIX.st.why[c.why] || 0) + 1; rea(tag + ' verworfen (' + c.why + (c.luma !== undefined ? ', Helligkeit ' + c.luma + ', Kontrast ' + c.kontrast + ', Farbe ' + c.farbe + ', Bewegung ' + c.move : '') + '): ' + r.a + ' × ' + r.b); return null; }
+  if (c.ok && !c.skip) {                                            // Build 129 (Emmo: „ab und zu sind die Kombinationen einfach tot“): Lebendigkeit gegen die Eltern
+    const ma = await mixMove(r.a), mb = await mixMove(r.b);
+    if (ma >= 0 && mb >= 0 && c.move < LIVE.share * (ma + mb) / 2) { c.ok = false; c.why = 'tot'; c.eltern = +((ma + mb) / 2).toFixed(1); }
+  }
+  if (!c.ok) { MIX.bad.add(key); MIX.st.rejected++; MIX.st.why[c.why] = (MIX.st.why[c.why] || 0) + 1; rea(tag + ' verworfen (' + c.why + (c.luma !== undefined ? ', Helligkeit ' + c.luma + ', Kontrast ' + c.kontrast + ', Farbe ' + c.farbe + ', Bewegung ' + c.move + (c.eltern !== undefined ? ' statt Ø ' + c.eltern + ' bei den Eltern' : '') : '') + '): ' + r.a + ' × ' + r.b); return null; }
   return { r, p, c };
 }
 async function mixFind(tag) {
@@ -142,42 +149,78 @@ async function mixFind(tag) {
   return null;
 }
 
-// ===== Build 128 (Emmo): Mix-Knopf und Zwei-Finger-Tipp ERWEITERN das laufende Visual, statt es zu ersetzen =====
-// Das laufende Visual ist der Anker und behält seine Formen (Linien, Kreise, Wellen):
-//   normales Preset: per Zufall bleibt seine Bewegung (neuer Look vom Partner) oder sein Look (neue Bewegung vom Partner).
-//   Mix: die Hälfte mit den Formen bleibt in ihrer Rolle, die andere Hälfte wird ersetzt. Mehrmals drücken = das Bild entwickelt sich weiter.
-// Partner: zu 60 % ein Favorit (wenn es einen gibt), sonst irgendein brauchbares Preset. Nie eigene Visuals, Mixe, Ausgeblendete oder der Anker selbst.
-// Eigene Visuals zeichnen ihr Bild ganz im Comp-Shader, dazu passt kein Partner: dann kommt nur ein Hinweis, das Bild bleibt.
-const MIX_FAV_SHARE = 0.6;
-function mixAnchor(n) {
-  if (!n || !presets[n] || EIGEN.has(n)) return null;
-  if (!isMix(n)) return { n, role: null, other: null };
-  const m = presets[n].mix; if (!m) return null;
-  const k = m.f === 'b' ? 'b' : 'a';
-  return presets[m[k]] ? { n: m[k], role: k, other: m[k === 'a' ? 'b' : 'a'] } : null;
+// ===== Build 129 (Emmo, Punkt 2): Lebendigkeit =====
+// Ein Mix darf sich nicht deutlich weniger bewegen als seine Eltern: Bewegung (mittlere Änderung zwischen Prüfbild 20 und 40, 0-255) mindestens
+// LIVE.share × Durchschnitt der Eltern. Die Bewegung eines Presets wird je Sitzung gemerkt (LIVE.cacheMs), damit nicht jedes Mal alles neu gezeichnet wird.
+// Vorher (Build 115-128) galt nur die feste Grenze moveMin 5: Mixe, die viel ruhiger waren als ihre Eltern, kamen durch.
+const LIVE = { share: 0.5, cacheMs: 120000 };
+const MOVE_CACHE = {};
+async function mixMove(n) {
+  const k = MOVE_CACHE[n];
+  if (k && performance.now() - k.t < LIVE.cacheMs) return k.move;
+  if (!presets[n]) return -1;
+  const c = await mixCheck(presets[n]);
+  if (c.skip || c.why === 'Fehler') return -1;
+  MOVE_CACHE[n] = { t: performance.now(), move: c.move };
+  return c.move;
 }
-async function mixExtendFind(an, tag) {
-  const ok = x => presets[x] && x !== an.n && x !== an.other && !EIGEN.has(x) && !isMix(x) && usable(x);
+
+// ===== Build 129 (Emmo, Punkt 1): Mix-Knopf = „Formen dazu“ =====
+// Emmo zum Mix aus Build 128 (Hälfte getauscht): „ab und zu sind die Kombinationen einfach tot, es überlagert sich schlecht, anders als erwartet“.
+// Jetzt bleibt das laufende Visual KOMPLETT (Bewegung, Formeln, Warp, Comp, Farben). Der Partner bringt nur seine Formen mit (Shapes und Waves),
+// und zwar nur solche, die keine q-Werte brauchen (die laufen für sich; gezählt: 144 von 367 Presets haben welche). Sie kommen in freie Plätze
+// (Milkdrop hat je 4), die Formen des Visuals bleiben. Gezeichnet werden sie wie eigene Formen: mit der Spur und dem Look des Visuals.
+// Nochmal drücken = andere Formen (Grundlage bleibt das Visual ohne die vorigen Formen). Rezept { a, b, f: 'plus' } wie jeder Mix (Stern = behalten).
+// Prüfung gegen das Visual ohne Formen: nicht dunkler (PLUS.dark), sichtbar anders (mittlere Änderung ab PLUS.diffMin), nicht toter (LIVE).
+const PLUS = { dark: 0.6, diffMin: 2, diffLuma: 4, favShare: 0.6 };
+const formOn = x => !!(x && x.baseVals && x.baseVals.enabled);
+const formFree = x => formOn(x) && mixQs((x.init_eqs_str || '') + (x.frame_eqs_str || '') + (x.point_eqs_str || '')).size === 0;
+const hasFreeForms = n => { const p = presets[n]; return !!p && [].concat(p.shapes || [], p.waves || []).some(formFree); };
+function plusBuild(r) {
+  const A = presets[r.a], B = presets[r.b];
+  if (!A || !B || r.a === r.b || isOwn(r.a) || isOwn(r.b) || isMix(r.b) || (A.mix && A.mix.f === 'plus')) return null;
+  const put = (mine, theirs) => {
+    const out = (mine || []).map(x => Object.assign({}, x));
+    const give = (theirs || []).filter(formFree).map(x => Object.assign({}, x, { baseVals: Object.assign({}, x.baseVals) }));
+    let n = 0; for (let i = 0; i < out.length && give.length; i++) if (!formOn(out[i])) { out[i] = give.shift(); n++; }
+    return [out, n];
+  };
+  const [shapes, ns] = put(A.shapes, B.shapes), [waves, nw] = put(A.waves, B.waves);
+  if (!ns && !nw) return null;
+  return Object.assign({}, A, { baseVals: Object.assign({}, A.baseVals || {}), shapes, waves, mix: { a: r.a, b: r.b, f: 'plus', formen: ns + nw } });
+}
+function plusDiff(a, b) { let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (3 * a.length / 4); }
+async function plusFind(base, from, tag) {
+  const prev = presets[from] && presets[from].mix && presets[from].mix.f === 'plus' ? presets[from].mix.b : '';
+  const ok = x => x !== base && x !== prev && presets[x] && !isOwn(x) && !isMix(x) && usable(x) && hasFreeForms(x) && !MIX.bad.has(base + '|' + x);
   const fav = [...favs].filter(ok), all = names.filter(ok);
-  if (!all.length) { rea(tag + ': kein Partner übrig'); return null; }
-  const hasComp = !!presets[an.n].comp;
+  if (!all.length) { rea(tag + ': kein Preset mit passenden Formen übrig'); return null; }
+  const b0 = await mixCheck(presets[base], true);                  // das Visual selbst, zum Vergleichen
   for (let t = 0; t < MIXCFG.tries; t++) {
-    const pool = fav.length && Math.random() < MIX_FAV_SHARE ? fav : all;
-    const x = pool[Math.floor(Math.random() * pool.length)];
-    let role = an.role || (hasComp && Math.random() < 0.5 ? 'b' : 'a');   // ohne eigenen Comp kann der Anker nur die Bewegung behalten
-    const r = role === 'a' ? { a: an.n, b: x, f: 'a' } : { a: x, b: an.n, f: 'b' };
-    const m = await mixTry(r, tag);
-    if (m) { m.keep = role; return m; }
+    const pool = fav.length && Math.random() < PLUS.favShare ? fav : all;
+    const x = pool[Math.floor(Math.random() * pool.length)], r = { a: base, b: x, f: 'plus' }, p = plusBuild(r);
+    if (!p) { MIX.bad.add(base + '|' + x); continue; }
+    if (b0.skip) return { r, p, c: { ok: true, skip: true } };
+    const c = await mixCheck(p, true);
+    const d = b0.px && c.px ? plusDiff(c.px, b0.px) : 99; delete c.px;
+    c.base = b0.luma; c.diff = +d.toFixed(1); c.baseMove = b0.move;
+    c.why = c.why === 'Fehler' ? 'Fehler' : c.luma < Math.max(3, PLUS.dark * b0.luma) ? 'dunkler' : c.move < LIVE.share * b0.move ? 'tot'
+      : (b0.luma >= PLUS.diffLuma && d < PLUS.diffMin) ? 'Formen kaum zu sehen' : '';
+    c.ok = !c.why;
+    if (!c.ok) { MIX.bad.add(base + '|' + x); MIX.st.rejected++; MIX.st.why[c.why] = (MIX.st.why[c.why] || 0) + 1; rea(tag + ' verworfen (' + c.why + ', Helligkeit ' + c.luma + ' statt ' + c.base + ', Bewegung ' + c.move + ' statt ' + c.baseMove + ', Änderung ' + c.diff + '): Formen von „' + x + '“'); continue; }
+    return { r, p, c };
   }
-  rea(tag + ': in ' + MIXCFG.tries + ' Versuchen kein Partner für „' + an.n + '“ gefunden');
+  rea(tag + ': in ' + MIXCFG.tries + ' Versuchen keine passenden Formen für „' + base + '“ gefunden');
   return null;
 }
+
 // Einen gefundenen Mix zeigen
 function mixShow(m, blend, why, tag) {
   const n = mixName(m.r); presets[n] = m.p; tunedCache.delete(n);
   if (!loadByName(n, blend, true, why)) { MIX.st.why.laden = (MIX.st.why.laden || 0) + 1; return false; }
   MIX.st.made++;
-  erg(tag + ': ' + n + (m.keep ? ' · erweitert, ' + (m.keep === 'a' ? 'Bewegung' : 'Look') + ' und Formen von „' + (m.keep === 'a' ? m.r.a : m.r.b) + '“ bleiben' : '') + ' · Bewegung „' + m.r.a + '“, Look „' + m.r.b + '“, Formen von ' + (m.p.mix.f === 'a' ? 'Bewegung' : 'Look') + (m.c.skip ? ' · ungeprüft' : ' · geprüft (Helligkeit ' + m.c.luma + ', Kontrast ' + m.c.kontrast + ', Farbe ' + m.c.farbe + ', Bewegung ' + m.c.move + ')') + (m.fav ? '' : ' · Eltern zufällig (weniger als 2 Favoriten)'));
+  if (m.p.mix.f === 'plus') { erg(tag + ': ' + n + ' · „' + m.r.a + '“ bleibt ganz, ' + m.p.mix.formen + ' Formen von „' + m.r.b + '“ dazu' + (m.c.skip ? ' · ungeprüft' : ' · geprüft (Helligkeit ' + m.c.luma + ' statt ' + m.c.base + ', Bewegung ' + m.c.move + ' statt ' + m.c.baseMove + ', Änderung ' + m.c.diff + ')')); return true; }
+  erg(tag + ': ' + n + ' · Bewegung „' + m.r.a + '“, Look „' + m.r.b + '“, Formen von ' + (m.p.mix.f === 'a' ? 'Bewegung' : 'Look') + (m.c.skip ? ' · ungeprüft' : ' · geprüft (Helligkeit ' + m.c.luma + ', Kontrast ' + m.c.kontrast + ', Farbe ' + m.c.farbe + ', Bewegung ' + m.c.move + ')') + (m.fav ? '' : ' · Eltern zufällig (weniger als 2 Favoriten)'));
   return true;
 }
 // Vorbereiten: ein geprüfter Mix liegt bereit, damit der nächste Wechsel (z. B. der Drop) ohne Wartezeit genau auf dem Takt kommt
@@ -200,7 +243,109 @@ function mixAuto(blend, why) {
 }
 window.mixAuto = mixAuto;
 
-// ===== Knopf „Mix“ und Zwei-Finger-Tipp (Build 128): das laufende Visual erweitern =====
+// ===== Build 129 (Emmo, A + B): Mix bei eigenen Visuals = neue Variante + zufällige Linse =====
+// Eigene Visuals lassen sich nicht kreuzen (sie malen alles im Comp, der Warp ist schwarz). Stattdessen:
+//   A Variante: die Zufallswerte (rand_preset, im Shader u_v, u_w, u_hue) werden fest neu gewürfelt: andere Farben, Anordnung, Muster-Tempo.
+//   B Linse:    die Bildkoordinaten laufen durch eine zufällige Linse (Kaleidoskop, Spiegel, Kacheln, Fischauge, Wirbel, Pixel, Drehung).
+//               Eingesetzt am Bildpunkt selbst (gl_FragCoord, darüber auch eiUvc() aus eigene-visuals.js) und für uv (Spur aus dem Warp, Blur-Bilder). Nur im Comp:
+//               der Warp (Rückkopplung) bleibt unverändert, die Spur erscheint durch die Linse. Kostet nur ein paar Rechenschritte pro Punkt.
+// Das Ergebnis ist ein eigenes Preset „<Visual> + <Linse>“ mit p.lens = { base, lens, seed }. Stern = Rezept (nmd:linsen), nach dem Neustart gleich.
+// Geprüft wird wie beim Mix im kleinen Prüf-Visualizer, aber relativ: die Linse darf das Bild nicht deutlich dunkler machen als das Visual ohne Linse
+// (eigene Visuals sind oft dunkel, die festen Mix-Grenzen würden sie verwerfen). Passt keine Linse, kommt nur die neue Variante.
+const EIUVC = 'vec2 eiUvc() { return (gl_FragCoord.xy - 0.5 * u_res) / u_res.y; }';
+const LENS_ROT = 'float cs = cos(k), sn = sin(k); return vec2(cs * c.x - sn * c.y, sn * c.x + cs * c.y);';
+const LENS = {                                                     // c: Bildpunkt um die Mitte, Höhe -0,5 … 0,5 (wie eiUvc)
+  'Kaleidoskop 6': 'float r = length(c), a = atan(c.y, c.x) + time * 0.05, s = 6.2831853 / 6.0; a = mod(a, s); a = abs(a - 0.5 * s); return r * vec2(cos(a), sin(a));',
+  'Kaleidoskop 8': 'float r = length(c), a = atan(c.y, c.x) - time * 0.04, s = 6.2831853 / 8.0; a = mod(a, s); a = abs(a - 0.5 * s); return r * vec2(cos(a), sin(a));',
+  'Spiegel': 'return vec2(abs(c.x), c.y);',
+  'Kacheln': 'vec2 w = vec2(u_res.x / u_res.y, 1.0); vec2 u = c * 2.0 / w + 0.5; u = 1.0 - abs(1.0 - mod(u, 2.0)); return (u - 0.5) * w;',
+  'Fischauge': 'return c * (0.55 + 0.9 * dot(c, c));',
+  'Wirbel': 'float k = (1.0 - smoothstep(0.0, 0.8, length(c))) * (1.6 + 2.2 * u_bass); ' + LENS_ROT,
+  'Pixel': 'float g = (1.0 / 56.0) * (1.0 + 1.5 * u_beat); return (floor(c / g) + 0.5) * g;',
+  'Drehung': 'float k = time * 0.12 + 0.25 * sin(time * 0.3); ' + LENS_ROT
+};
+const LENSCFG = { tries: 4, darkShare: 0.5, darkMin: 3, diffMin: 2, diffLuma: 4 };
+// tries: so viele Linsen höchstens pro Druck; darkShare/darkMin: mit Linse mindestens halb so hell wie ohne (und über 3 von 255);
+// diffMin: mittlere Änderung gegenüber ohne Linse (0-255), sonst sieht man die Linse nicht (gemessen: das Phrasen-Mandala ist am Phrasenanfang
+// rund, Drehen und Spiegeln ändern dort nichts); gilt nur, wenn das Bild ohne Linse überhaupt Inhalt hat (Helligkeit ab diffLuma).
+const lensSeed = () => [0, 0, 0, 0].map(() => +Math.random().toFixed(4));
+function lensBuild(r) {
+  const B = presets[r.base];
+  if (!B || !EIGEN.has(r.base) || !Array.isArray(r.seed) || r.seed.length !== 4 || !r.seed.every(x => isFinite(+x))) return null;
+  const v = 'vec4(' + r.seed.map(x => (+x).toFixed(4)).join(', ') + ')';
+  let comp = String(B.comp || '').split('rand_preset').join(v);
+  const warp = String(B.warp || '').split('rand_preset').join(v);
+  if (r.lens) {
+    if (!LENS[r.lens] || comp.indexOf(EIUVC) < 0 || !/shader_body\s*\{/.test(comp)) return null;
+    // Jeder Bildpunkt (gl_FragCoord.xy, auch in eiUvc() und z. B. der Lichtwand) und uv laufen durch die Linse
+    comp = comp.replace(EIUVC, '@@NMDLINSE@@' + EIUVC).split('gl_FragCoord.xy').join('nmdFC()').replace('@@NMDLINSE@@',
+      'vec2 nmdLens(vec2 c) { ' + LENS[r.lens] + ' }\n' +
+      'vec2 nmdFC() { return nmdLens((gl_FragCoord.xy - 0.5 * u_res) / u_res.y) * u_res.y + 0.5 * u_res; }\n' +
+      'vec2 nmdLensUv(vec2 t) { float as = u_res.x / u_res.y; vec2 c = nmdLens(vec2((t.x - 0.5) * as, 0.5 - t.y)); return vec2(c.x / as + 0.5, 0.5 - c.y); }\n')
+      .replace(/shader_body\s*\{/, 'shader_body {\n  uv = nmdLensUv(uv);');
+  }
+  return Object.assign({}, B, { comp, warp, baseVals: Object.assign({}, B.baseVals || {}),
+    shapes: (B.shapes || []).map(x => Object.assign({}, x)), waves: (B.waves || []).map(x => Object.assign({}, x)),
+    lens: { base: r.base, lens: r.lens || '', seed: r.seed.map(x => +x) } });
+}
+function lensName(r) {
+  const base = r.base + ' + ' + (r.lens || 'Variante');
+  for (let i = 1; i < 99; i++) {
+    const n = i === 1 ? base : base + ' ' + i, p = presets[n];
+    if (!p || !favs.has(n) || (p.lens && p.lens.seed.join() === r.seed.join())) return n;   // ohne Stern wird die alte Fassung ersetzt
+  }
+  return base + ' ' + Date.now();
+}
+async function lensCheck(p, base) {
+  const b = await mixCheck(lensBuild({ base, lens: '', seed: p.lens.seed }), true);   // dieselbe Variante ohne Linse
+  if (b.skip) return b;
+  const c = await mixCheck(p, true);
+  if (c.why === 'Fehler') return c;
+  let d = 0; if (b.px && c.px) { for (let i = 0; i < c.px.length; i += 4) d += Math.abs(c.px[i] - b.px[i]) + Math.abs(c.px[i + 1] - b.px[i + 1]) + Math.abs(c.px[i + 2] - b.px[i + 2]); d /= 3 * c.px.length / 4; }
+  c.base = b.luma; c.diff = +d.toFixed(1); delete c.px;
+  c.why = c.luma < Math.max(LENSCFG.darkMin, LENSCFG.darkShare * b.luma) ? 'dunkler' : (b.luma >= LENSCFG.diffLuma && d < LENSCFG.diffMin) ? 'kaum anders' : '';
+  c.ok = !c.why;
+  return c;
+}
+async function lensFind(base, from, tag) {
+  const cur = presets[from] && presets[from].lens ? presets[from].lens.lens : '';
+  const keys = Object.keys(LENS).filter(k => k !== cur);
+  for (let t = 0; t < LENSCFG.tries && keys.length; t++) {
+    const lens = keys.splice(Math.floor(Math.random() * keys.length), 1)[0];
+    const r = { base, lens, seed: lensSeed() }, p = lensBuild(r);
+    if (!p) { rea(tag + ': Linse „' + lens + '“ passt nicht zu „' + base + '“'); continue; }
+    const c = await lensCheck(p, base);
+    if (!c.ok) { MIX.st.why.linse = (MIX.st.why.linse || 0) + 1; rea(tag + ': Linse „' + lens + '“ verworfen (' + c.why + ', Helligkeit ' + c.luma + ' statt ' + c.base + ', Änderung ' + c.diff + ')'); continue; }
+    return { r, p, c };
+  }
+  const r = { base, lens: '', seed: lensSeed() };                   // keine Linse passt: nur eine neue Variante
+  return { r, p: lensBuild(r), c: { ok: true, nurVariante: true } };
+}
+function lensShow(m, tag) {
+  if (!m || !m.p) return false;
+  const n = lensName(m.r); presets[n] = m.p; tunedCache.delete(n);
+  if (!loadByName(n, MIXCFG.blend, true, 'm')) { MIX.st.why.laden = (MIX.st.why.laden || 0) + 1; return false; }
+  MIX.st.lens = (MIX.st.lens || 0) + 1;
+  erg(tag + ': ' + n + ' · neue Variante (' + m.r.seed.join(', ') + ')' + (m.r.lens ? ', Linse „' + m.r.lens + '“' : ', ohne Linse (keine passte)') +
+    (m.c.skip ? ' · ungeprüft' : m.c.nurVariante ? '' : ' · geprüft (Helligkeit ' + m.c.luma + ', ohne Linse ' + m.c.base + ', Änderung ' + m.c.diff + ')'));
+  if (window.toast) toast(m.r.lens ? 'Neue Variante mit Linse: ' + m.r.lens : 'Neue Variante', 2600);
+  return true;
+}
+// Rezepte: Varianten mit Stern bleiben (nmd:linsen, nur Name, Visual, Linse und die vier Zufallswerte)
+function lensSave() {
+  const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.lens) keep.push({ n, base: p.lens.base, lens: p.lens.lens, seed: p.lens.seed }); }
+  store.set('linsen', keep);
+}
+{ const saved = store.get('linsen', []); let ok = 0, lost = 0;
+  if (Array.isArray(saved)) for (const r of saved) {
+    if (!r || typeof r.n !== 'string' || typeof r.base !== 'string') continue;
+    const p = lensBuild({ base: r.base, lens: typeof r.lens === 'string' ? r.lens : '', seed: r.seed });
+    if (p) { presets[r.n] = p; ok++; } else { lost++; favs.delete(r.n); }
+  }
+  if (ok || lost) rea('Varianten mit Stern: ' + ok + ' gebaut' + (lost ? ', ' + lost + ' ohne Visual (entfernt)' : '')); }
+$('fav').addEventListener('click', () => { if ((presets[curName] && presets[curName].lens) || store.get('linsen', []).some(r => r && !favs.has(r.n))) lensSave(); });
+
+// ===== Knopf „Mix“ und Zwei-Finger-Tipp: das laufende Visual erweitern (Build 129: Formen dazu; eigene Visuals: Variante + Linse) =====
 // Der vorbereitete Auto-Mix (MIX.ready) bleibt für die automatischen Wechsel, er hat mit dem laufenden Bild nichts zu tun.
 async function mixNow() {
   if (!viz) return false;
@@ -212,26 +357,33 @@ async function mixNow() {
     busy(false);
     if (MIX.busy) return false;
   }
-  const from = curName, an = mixAnchor(from);
-  if (!an) {
-    const why = from && EIGEN.has(from) ? 'Eigene Visuals lassen sich nicht mischen, das Bild bleibt' : 'Dieses Visual lässt sich nicht mischen';
+  const from = curName;
+  if (from && isOwn(from)) {                                         // Build 129: eigenes Visual → neue Variante + Linse
+    const base = EIGEN.has(from) ? from : presets[from].lens.base;
+    MIX.busy = true; busy(true);
+    try { return lensShow(await lensFind(base, from, 'Mix · Linse'), 'Mix · Linse'); }
+    finally { MIX.busy = false; busy(false); }
+  }
+  const base = from && presets[from] && presets[from].mix && presets[from].mix.f === 'plus' ? presets[from].mix.a : from;
+  if (!base || !presets[base]) {
+    const why = 'Dieses Visual lässt sich nicht mischen';
     rea('Mix: ' + why + ' (' + (from || 'nichts geladen') + ')'); if (window.toast) toast(why, 2600);
     return false;
   }
   MIX.busy = true; busy(true);
   try {
-    const m = await mixExtendFind(an, 'Mix');
-    if (!m) { if (window.toast) toast('Kein passender Partner gefunden, nochmal versuchen', 2600); return false; }
+    const m = await plusFind(base, from, 'Mix · Formen');
+    if (!m) { if (window.toast) toast('Keine passenden Formen gefunden, nochmal versuchen', 2600); return false; }
     if (curName !== from) { rea('Mix: inzwischen lief ein anderes Visual, der Mix wird trotzdem gezeigt'); }
-    const ok = mixShow(m, MIXCFG.blend, 'm', 'Mix');
-    if (ok && window.toast) toast((m.keep === 'a' ? 'Bewegung bleibt, neuer Look: ' + mixShort(m.r.b) : 'Look bleibt, neue Bewegung: ' + mixShort(m.r.a)), 2600);
+    const ok = mixShow(m, MIXCFG.blend, 'm', 'Mix · Formen');
+    if (ok && window.toast) toast('Formen dazu von: ' + mixShort(m.r.b), 2600);
     return ok;
   }
   finally { MIX.busy = false; busy(false); }
 }
 
 // Protokoll: einmal pro Minute, wenn Mixe kamen
-setInterval(() => { const S = MIX.st; if (!S.made && !S.rejected) return; erg('Mix (letzte Minute): ' + S.made + ' gezeigt, davon ' + S.auto + ' automatisch, ' + S.rejected + ' verworfen' + (Object.keys(S.why).length ? ' (' + Object.entries(S.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ' · Anteil ' + Math.round(MIX.share * 100) + ' %' + (S.chkN ? ' · Prüfen hielt die Seite Ø ' + Math.round(S.chkSum / S.chkN) + ' ms an, längstes ' + Math.round(S.chkMax) + ' ms (' + S.chkN + ' Prüfungen)' : '')); MIX.st = { made: 0, rejected: 0, auto: 0, why: {} }; }, 60000);
+setInterval(() => { const S = MIX.st; if (!S.made && !S.rejected && !S.lens) return; erg('Mix (letzte Minute): ' + S.made + ' gezeigt, davon ' + S.auto + ' automatisch, ' + S.rejected + ' verworfen' + (S.lens ? ', ' + S.lens + ' Varianten eigener Visuals' : '') + (Object.keys(S.why).length ? ' (' + Object.entries(S.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ' · Anteil ' + Math.round(MIX.share * 100) + ' %' + (S.chkN ? ' · Prüfen hielt die Seite Ø ' + Math.round(S.chkSum / S.chkN) + ' ms an, längstes ' + Math.round(S.chkMax) + ' ms (' + S.chkN + ' Prüfungen)' : '')); MIX.st = { made: 0, rejected: 0, auto: 0, why: {} }; }, 60000);
 
 // ===== Rezepte: Mixe mit Stern bleiben =====
 function mixSave() {
@@ -239,12 +391,12 @@ function mixSave() {
   MIX.recipes = keep; store.set('mixe', keep);
 }
 { const saved = store.get('mixe', []); let ok = 0, lost = 0;
-  if (Array.isArray(saved)) for (const r of saved) {
-    if (!r || typeof r.n !== 'string' || !isMix(r.n)) continue;
+  if (Array.isArray(saved)) for (const pass of [0, 1]) for (const r of saved) {   // Build 129: erst Kreuzungen, dann „Formen dazu“ (kann auf einer Kreuzung aufbauen)
+    if (!r || typeof r.n !== 'string' || !isMix(r.n) || (r.f === 'plus') !== (pass === 1)) continue;
     const p = mixBuild(r); if (p) { presets[r.n] = p; ok++; } else { lost++; favs.delete(r.n); }
   }
   MIX.recipes = Array.isArray(saved) ? saved.filter(r => r && presets[r.n]) : [];
   if (ok || lost) rea('Mixe mit Stern: ' + ok + ' gebaut' + (lost ? ', ' + lost + ' ohne Eltern (entfernt)' : '')); }
 $('fav').addEventListener('click', () => { if (isMix(curName) || MIX.recipes.some(r => !favs.has(r.n))) mixSave(); });   // läuft nach dem Stern-Knopf (js/05): Stern gesetzt = Rezept speichern, weg = löschen
 { const b = $('mixBtn'); if (b) { b.hidden = false; b.addEventListener('click', () => { mixNow(); }); } }
-window.__MIX = MIX; window.mixNow = mixNow; window.mixBuild = mixBuild; window.mixAnchor = mixAnchor; window.mixPrepare = mixPrepare; window.mixJudge = mixJudge;
+window.__MIX = MIX; window.mixNow = mixNow; window.mixBuild = mixBuild; window.plusBuild = plusBuild; window.mixMove = mixMove; window.lensBuild = lensBuild; window.lensFind = lensFind; window.LENS = LENS; window.mixPrepare = mixPrepare; window.mixJudge = mixJudge;

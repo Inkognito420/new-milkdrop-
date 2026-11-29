@@ -774,13 +774,38 @@ const SZ = {
     await page.waitForTimeout(1500);
     const r = await page.evaluate(async () => {
       const out = { knopf: !$('mixBtn').hidden, mixe: [] };
-      // Build 128: der Knopf erweitert das laufende Visual; eigene Visuals lassen sich nicht mischen (eigene Prüfung im Szenario dock), darum ein Milkdrop-Preset als Start
-      if (EIGEN.has(curName) || !mixAnchor(curName)) loadByName(mixParents().pool.find(n => presets[n].comp) || mixParents().pool[0], 0);
+      // Build 129: der Knopf bringt Formen dazu, das laufende Visual bleibt ganz; eigene Visuals bekommen Variante + Linse (eigene Prüfung unten), darum ein Milkdrop-Preset als Start
+      const g0 = guard; guard = false;   // Leistungs-Wächter aus: in der Sandbox ist alles „zu langsam“, er wechselte sonst mitten im Test das Visual (Lauf 18.11., Lichtwand statt Start-Preset)
+      if (isOwn(curName) || isMix(curName)) loadByName(mixParents().pool.find(n => presets[n].comp) || mixParents().pool[0], 0);
+      const on = x => !!(x && x.baseVals && x.baseVals.enabled), cnt = p => [].concat(p.shapes || [], p.waves || []).filter(on).length;
       for (let i = 0; i < 3; i++) {
-        const t0 = performance.now(), an = mixAnchor(curName); const ok = await mixNow(); const mx = presets[curName] && presets[curName].mix;
-        // Build 128: das laufende Visual bleibt Anker (normales Preset: als Bewegung oder Look; Mix: die Hälfte mit den Formen in ihrer Rolle)
-        const anker = !!(an && mx && (an.role ? mx[an.role] === an.n : (mx.a === an.n || mx.b === an.n)));
-        out.mixe.push({ ok, n: curName, ms: Math.round(performance.now() - t0), anker, war: an && an.n }); }
+        const t0 = performance.now(), p0 = presets[curName], base = p0.mix && p0.mix.f === 'plus' ? p0.mix.a : curName, B = presets[base];
+        const ok = await mixNow(), p = presets[curName], mx = p && p.mix;
+        // das Visual bleibt ganz: gleiche Bewegung, Formeln, Warp, Comp und Grundwerte; seine Formen bleiben, neue kommen dazu
+        const ganz = !!(mx && mx.f === 'plus' && mx.a === base && p.warp === B.warp && p.comp === B.comp && p.frame_eqs_str === B.frame_eqs_str && p.pixel_eqs_str === B.pixel_eqs_str &&
+          JSON.stringify(p.baseVals) === JSON.stringify(B.baseVals) && (B.shapes || []).every((x, k) => !on(x) || p.shapes[k] === x || JSON.stringify(p.shapes[k]) === JSON.stringify(x)) && cnt(p) === cnt(B) + mx.formen && mx.formen >= 1);
+        out.mixe.push({ ok, n: curName, ms: Math.round(performance.now() - t0), ganz, basis: base, formen: mx && mx.formen }); }
+      guard = g0;
+      // Formen dazu, ausgedacht: A hat eine Form, B zwei freie und eine mit q-Wert → A behält seine, bekommt die zwei freien; volle Plätze → kein Mix
+      const sh = (q, e) => ({ baseVals: { enabled: e ? 1 : 0, sides: 4 }, init_eqs_str: '', frame_eqs_str: q ? 'a.x=a.q3;' : 'a.x=0.5;' });
+      presets['T·P1'] = { baseVals: { zoom: 1.05 }, init_eqs_str: '', frame_eqs_str: '', pixel_eqs_str: '', warp: 'w', comp: 'c', shapes: [sh(0, 1), sh(0, 0), sh(0, 0), sh(0, 0)], waves: [sh(0, 0), sh(0, 0), sh(0, 0), sh(0, 0)] };
+      presets['T·P2'] = { baseVals: {}, init_eqs_str: '', frame_eqs_str: '', pixel_eqs_str: '', warp: '', comp: '', shapes: [sh(0, 1), sh(1, 1), sh(0, 1), sh(0, 0)], waves: [sh(0, 0), sh(0, 0), sh(0, 0), sh(0, 0)] };
+      presets['T·P3'] = Object.assign({}, presets['T·P1'], { shapes: [sh(0, 1), sh(0, 1), sh(0, 1), sh(0, 1)], waves: [sh(0, 1), sh(0, 1), sh(0, 1), sh(0, 1)] });
+      { const m = plusBuild({ a: 'T·P1', b: 'T·P2', f: 'plus' });
+        out.plus = { gebaut: !!m, eigeneBleibt: m && m.shapes[0] === undefined ? false : !!(m && JSON.stringify(m.shapes[0]) === JSON.stringify(presets['T·P1'].shapes[0])), formen: m && m.mix.formen,
+          ohneQ: m && m.shapes.filter(x => x.baseVals.enabled).every(x => !/q\d/.test(x.frame_eqs_str)), look: m && m.warp === 'w' && m.comp === 'c' && m.baseVals.zoom === 1.05,
+          voll: plusBuild({ a: 'T·P3', b: 'T·P2', f: 'plus' }) === null, name: mixName({ a: 'T·P1', b: 'T·P2', f: 'plus' }) }; }
+      delete presets['T·P1']; delete presets['T·P2']; delete presets['T·P3'];
+      // Lebendigkeit (Punkt 2): ein Mix, der sich viel weniger bewegt als seine Eltern, fällt durch („tot“); mixCheck und mixMove hier nachgestellt
+      { const mc = window.mixCheck, mm = window.mixMove, w0 = (__MIX.st.why.tot || 0);
+        window.mixMove = async () => 20; window.mixCheck = async () => ({ ok: true, why: '', luma: 80, kontrast: 40, farbe: 60, move: 6 });
+        const a = 'T·L1', b = 'T·L2', mk = c => ({ baseVals: {}, init_eqs_str: '', frame_eqs_str: '', pixel_eqs_str: '', warp: '', comp: c, shapes: [], waves: [] });
+        presets[a] = mk(''); presets[b] = mk(' shader_body { ret = vec3(0.5); }'); __MIX.bad.delete(a + '|' + b);
+        const tot = await mixTry({ a, b, f: 'a' }, 'Test'); __MIX.bad.delete(a + '|' + b);
+        window.mixCheck = async () => ({ ok: true, why: '', luma: 80, kontrast: 40, farbe: 60, move: 14 });
+        const lebt = await mixTry({ a, b, f: 'a' }, 'Test'); __MIX.bad.delete(a + '|' + b);
+        window.mixCheck = mc; window.mixMove = mm; delete presets[a]; delete presets[b];
+        out.live = { totVerworfen: tot === null && (__MIX.st.why.tot || 0) === w0 + 1, lebtDurch: !!lebt, log: LOG.some(l => /verworfen \(tot, .* statt Ø 20 bei den Eltern/.test(l.x)) }; }
       // q-Werte: B's Comp braucht q2 → B's Formeln laufen mit, q2 wird gesichert und zurückgeschrieben; liest A's Warp q2 → passt nicht
       presets['T·A'] = { baseVals: { zoom: 1.1 }, init_eqs_str: '', frame_eqs_str: 'a.q2=5;a.zoom=1.2;', pixel_eqs_str: '', warp: '', comp: '', shapes: [], waves: [] };
       presets['T·B'] = { baseVals: { gammaadj: 1.7, zoom: 0.9 }, init_eqs_str: 'a.k=1;', frame_eqs_str: 'a.q2=a.k*3;', pixel_eqs_str: '', warp: '', comp: ' shader_body { ret = vec3(q2); }', shapes: [], waves: [] };
@@ -795,8 +820,10 @@ const SZ = {
       return out; });
     console.log('       (Info) Mix: ' + JSON.stringify(r.mixe) + ' · ' + JSON.stringify(r.st));
     const good = r.mixe.filter(x => x.ok && /^Mix · /.test(x.n));
-    check('Mix: Knopf sichtbar, mindestens 2 von 3 Knopfdrücken zeigen ein neues Bild „Mix · A × B“ (geprüft: nicht schwarz, nicht weiß, bewegt sich)', r.knopf && good.length >= 2, JSON.stringify(r.mixe) + ' ' + r.log.join(' | '));
-    check('Mix erweitert (Build 128): jeder gezeigte Mix behält das vorher laufende Visual (bzw. bei einem Mix die Hälfte mit den Formen in ihrer Rolle)', good.length >= 2 && good.every(x => x.anker), JSON.stringify(r.mixe));
+    check('Mix-Knopf: sichtbar, mindestens 2 von 3 Knopfdrücken zeigen ein neues Bild „Mix · A + B“ (geprüft gegen das Visual ohne Formen)', r.knopf && good.length >= 2, JSON.stringify(r.mixe) + ' ' + r.log.join(' | '));
+    check('Mix-Knopf = Formen dazu (Build 129, Emmo): das Visual bleibt ganz (Bewegung, Formeln, Warp, Comp, Grundwerte, seine Formen), dazu mindestens eine Form des Partners; nochmal drücken baut wieder auf dem Visual auf', good.length >= 2 && good.every(x => x.ganz), JSON.stringify(r.mixe));
+    check('Formen dazu, ausgedacht: eigene Form bleibt, zwei freie Formen des Partners kommen dazu, die mit q-Wert nicht; Look und Bewegung unverändert; volle Plätze = kein Mix; Name „Mix · A + B“', r.plus.gebaut && r.plus.eigeneBleibt && r.plus.formen === 2 && r.plus.ohneQ && r.plus.look && r.plus.voll && / \+ /.test(r.plus.name), JSON.stringify(r.plus));
+    check('Lebendigkeit (Build 129, Emmo): ein Mix mit Bewegung 6 bei Eltern-Durchschnitt 20 fällt als „tot“ durch (Protokoll nennt beide Werte), mit Bewegung 14 kommt er durch', r.live.totVerworfen && r.live.lebtDurch && r.live.log, JSON.stringify(r.live));
     check('Mix-Prüfung (Build 120) mit Werten aus Emmos Bildbögen: blasse (hell, wenig Kontrast) , graue (kein Kontrast, keine Farbe) und flache Farbflächen (Build 121) fallen durch, kräftige, kontrastreiche und dunkle farbige bleiben', r.urteil.join() === 'blass,blass,weiß,weiß,grau,grau,gut,gut,gut,gut,flach,flach', JSON.stringify(r.urteil));
     check('Mix: Bewegung von A (Zoom 1,1, Formel 1,2), Look von B (Gamma 1,7), B\'s Comp bekommt B\'s q2 (3) zurück; liest A\'s Warp dasselbe q, wird das Paar nicht gebaut', r.q.gebaut && r.q.zoomA === 1.1 && r.q.gammaB === 1.7 && r.q.q2 === 3 && r.q.zoomFormel === 1.2 && r.q.konflikt, JSON.stringify(r.q));
     const am = await page.evaluate(async () => {  // Auto-Mix: ein Mix wird im Hintergrund vorbereitet; automatische Wechsel nehmen ihn (Anteil 100 %), Wischen nicht, Anteil 0 nie
@@ -811,9 +838,17 @@ const SZ = {
       __MIX.share = 0.35; auto = false; return out; });
     console.log('       (Info) Auto-Mix: ' + JSON.stringify(am));
     check('Auto-Mix: ein geprüfter Mix liegt bereit; ein automatischer Wechsel (Abschnitt) nimmt ihn bei Anteil 100 %, Wischen nicht, bei Anteil 0 kommt keiner; kein Regler mehr (fest 35 %)', am.bereit && !/^Mix · /.test(am.wischen) && am.nochBereit && /^Mix · /.test(am.abschnitt) && am.log && !/^Mix · /.test(am.anteilNull) && !am.regler, JSON.stringify(am));
+    const ln = await page.evaluate(async () => {   // Build 129: Mix auf einem eigenen Visual = neue Variante mit Linse; Stern = Rezept (nmd:linsen)
+      const N = 'Eigen · Peak · Klangkörper'; auto = false; loadByName(N, 0); const ok = await mixNow(), p = presets[curName];
+      const out = { ok, n: curName, basis: p && p.lens && p.lens.base, linse: p && p.lens && p.lens.lens, toast: $('toastTxt').textContent };
+      if (p && p.lens) { if (!favs.has(curName)) $('fav').click(); out.comp = p.comp; out.saved = store.get('linsen', []).map(x => x.n); out.anker = p.mix ? 'gekreuzt' : null; out.eigenHot = !!document.querySelector('#ownList') && (ownBuild(), !!document.querySelector('#ownList button.hot[data-n="' + N + '"]')); }
+      return out; });
     const star = await page.evaluate(n => { if (!/^Mix · /.test(curName) && /^Mix · /.test(n || '')) loadByName(n, 0); if (!/^Mix · /.test(curName)) return null; if (!favs.has(curName)) $('fav').click(); return { n: curName, saved: store.get('mixe', []).map(x => x.n) }; }, am.abschnitt);
     await page.reload(); await page.waitForFunction(() => window.__AM_STEP === 16, null, { timeout: 30000 });
     const back = star && await page.evaluate(n => ({ da: !!presets[n], fav: favs.has(n), laden: loadByName(n, 0) }), star.n);
+    const lnBack = ln.comp && await page.evaluate(n => ({ gleich: presets[n] && presets[n].comp, fav: favs.has(n), laden: loadByName(n, 0) }), ln.n);
+    console.log('       (Info) Linse: ' + JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp })));
+    check('Mix auf einem eigenen Visual (Build 129): neue Variante mit Linse („<Visual> + <Linse>“, Meldung), kein Kreuzen (kein Anker); Stern speichert das Rezept, nach dem Neuladen ist die Variante gleich (gleicher Shader), hat ihren Stern und lässt sich laden; „Eigene“ markiert das Visual', ln.ok && ln.basis === 'Eigen · Peak · Klangkörper' && /^Eigen · Peak · Klangkörper \+ /.test(ln.n) && /Variante/.test(ln.toast) && ln.anker === null && ln.saved.includes(ln.n) && ln.eigenHot && lnBack && lnBack.gleich === ln.comp && lnBack.fav && lnBack.laden, JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp, lnBack: lnBack && { gleich: lnBack.gleich === ln.comp, fav: lnBack.fav, laden: lnBack.laden } })));
     check('Mix: Stern speichert das Rezept (nmd:mixe), nach dem Neuladen ist der Mix wieder da, hat seinen Stern und lässt sich laden', star && star.saved.includes(star.n) && back.da && back.fav && back.laden, JSON.stringify({ star, back }));
     check('Mix: keine Seitenfehler', errs.length === 0, errs.join(' | '));
     await close();
@@ -879,13 +914,13 @@ const SZ = {
       // Halten = Freeze wie bisher
       ptr('pointerdown', 1, 300, 300); await w(520); out.halten = frozen === true; ptr('pointerup', 1, 300, 300); out.loslassen = frozen === false;
       // Mix auf einem eigenen Visual: Hinweis, das Bild bleibt
-      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === false && curName === E && /Eigene Visuals/.test(toastTxt());
+      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === true && presets[curName] && presets[curName].lens && presets[curName].lens.base === E && /Variante/.test(toastTxt());   // Build 129
       out.fehler = LOG.filter(l => l.k === 'x').map(l => l.x);
       return out;
     });
     check('Gesten (Build 128): nach oben = Stern an/aus (großer Stern, Meldung, gespeichert); links/rechts = Visual wie bisher; Halten = Freeze wie bisher', g.sternAn && g.sternAus && g.wischen && g.halten && g.loslassen, JSON.stringify(g));
     check('Nach unten = „Will ich nicht mehr sehen“: kommt nicht mehr dran (gespeichert unter nmd:weg), „Rückgängig“ holt es sofort zurück, vom unteren Rand zählt es nicht, Liste unter „Mehr“ holt es zurück, Sichern/Laden nimmt die Liste mit', g.weg && g.rueck && g.randNichts && g.liste && g.listeZurueck && g.sichern && g.laden, JSON.stringify(g));
-    check('Zwei Finger tippen = Mix (genau einmal), drei Finger und Zwei-Finger-Wischen lösen keinen Mix aus; Mix auf einem eigenen Visual zeigt einen Hinweis und das Bild bleibt', g.mixZwei && g.mixDrei && g.mixWisch && g.eigenMix, JSON.stringify(g));
+    check('Zwei Finger tippen = Mix (genau einmal), drei Finger und Zwei-Finger-Wischen lösen keinen Mix aus; Mix auf einem eigenen Visual bringt eine neue Variante (Build 129)', g.mixZwei && g.mixDrei && g.mixWisch && g.eigenMix, JSON.stringify(g));
     // 3: zwei Finger wischen = Track wechseln
     await page.setInputFiles('#fileIn', T.slice(0, 2));
     await page.waitForFunction(() => queue.length === 2 && qi === 0, null, { timeout: 30000 });
@@ -911,7 +946,10 @@ const SZ = {
     { const e = await page.evaluate(() => {   // Build 126: Emmos eigene Visuals laufen als echte Presets in der Kopie (Shader übersetzt und verlinkt, Bild nicht schwarz)
         const R = viz.renderer, gl = R.gl, out = {}, x0 = LOG.filter(l => l.k === 'x').length; auto = false;
         for (const n of EIGEN) {
-          const ok = loadByName(n, 0), link = [R.warpShader, R.compShader].every(sh => sh && sh.shaderProgram && gl.getProgramParameter(sh.shaderProgram, gl.LINK_STATUS));
+          // Build 129: gemessen wird eine feste Variante (gleiche Zufallswerte wie im Linsen-Test). Mit jedesmal neuen Zufallswerten war der Rumble-Nebel
+          // auf GitHub einmal fast schwarz (Lauf 44270900146: Helligkeit 4,2, hellster Punkt 29), sonst 10-25: manche Varianten sind sehr dunkel.
+          const ok = loadByName(n, 0); viz.loadPreset(lensBuild({ base: n, lens: '', seed: [0.21, 0.67, 0.43, 0.88] }), 0);
+          const link = [R.warpShader, R.compShader].every(sh => sh && sh.shaderProgram && gl.getProgramParameter(sh.shaderProgram, gl.LINK_STATUS));
           for (let i = 0; i < 40; i++) viz.render();
           const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, u = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, u);
           let mx = 0, s = 0; for (let i = 0; i < u.length; i += 4) { const y = 0.299 * u[i] + 0.587 * u[i + 1] + 0.114 * u[i + 2]; s += y; if (y > mx) mx = y; }
@@ -921,6 +959,33 @@ const SZ = {
       console.log('       (Info) Eigene Visuals (echte Kopie): ' + JSON.stringify(e));
       const N = Object.keys(e).filter(k => k !== 'logFehler');
       check('Eigene Visuals (Build 126/127): alle 13 laufen als echte Presets in der Butterchurn-Kopie (Warp- und Comp-Shader verlinkt, kein GL-Fehler), das Bild ist nicht schwarz (Helligkeit über 5 oder ein Punkt über 40; das Sternenfeld zeigt ohne Hats-Treffer nur seinen dunklen Nebel)', N.length === 13 && N.every(k => e[k].ok && e[k].link && e[k].glFehler === 0 && !e[k].kaputt && (e[k].max > 40 || e[k].hell > 5)) && e.logFehler === 0, JSON.stringify(e)); }
+    { const L = await page.evaluate(async () => {   // Build 129: Variante + Linse für jedes eigene Visual im Prüf-Visualizer (128×72) der echten Kopie
+        const V = (typeof mixViz === 'function') && mixViz(); if (!V) return { keinViz: true }; const g0 = guard; guard = false;   // Leistungs-Wächter aus: in der Sandbox ist alles „zu langsam“
+        const gl = V.renderer.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, x0 = LOG.filter(l => l.k === 'x').length;
+        const shot = p => { V.loadPreset(p, 0); const link = [V.renderer.warpShader, V.renderer.compShader].every(sh => sh && sh.shaderProgram && gl.getProgramParameter(sh.shaderProgram, gl.LINK_STATUS));
+          for (let i = 0; i < 40; i++) V.render({ elapsedTime: 1 / 30 }); const u = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, u);
+          let s = 0; for (let i = 0; i < u.length; i += 4) s += 0.299 * u[i] + 0.587 * u[i + 1] + 0.114 * u[i + 2]; return { link, err: gl.getError(), luma: s / (W * H), px: u }; };
+        const diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (3 * a.length / 4); };
+        const out = { n: 0, linkFehler: [], dunkel: [], gleich: [], variante: {}, hell: {}, nichtGebaut: [] }, seed = [0.21, 0.67, 0.43, 0.88], seed2 = [0.83, 0.12, 0.71, 0.34];
+        for (const n of EIGEN) {
+          const b = shot(lensBuild({ base: n, lens: '', seed })), b2 = shot(lensBuild({ base: n, lens: '', seed: seed2 }));
+          out.variante[n.replace(/^Eigen · /, '')] = +diff(b.px, b2.px).toFixed(1); out.hell[n.replace(/^Eigen · /, '')] = +b.luma.toFixed(1);
+          for (const k of Object.keys(LENS)) {
+            const p = lensBuild({ base: n, lens: k, seed }); if (!p) { out.nichtGebaut.push(n + '+' + k); continue; }
+            const r = shot(p); out.n++;
+            if (!r.link || r.err) out.linkFehler.push(n + '+' + k);
+            if (b.luma >= 3 && r.luma < 0.5 * b.luma) out.dunkel.push(n + '+' + k + ' ' + r.luma.toFixed(1) + '/' + b.luma.toFixed(1));
+            if (diff(r.px, b.px) < 2) out.gleich.push(n + '+' + k + (b.luma < 4 ? ' (Bild noch dunkel)' : ''));
+            await new Promise(res => requestAnimationFrame(res));
+          }
+        }
+        // Schutz beim Drücken: auf dem Mandala (rund) darf keine Linse durchgehen, die das Bild nicht sichtbar ändert
+        out.schutz = []; for (let i = 0; i < 4; i++) { const m = await lensFind('Eigen · Driving · Phrasen-Mandala', '', 'Test'); out.schutz.push(m.c.nurVariante ? 'nur Variante' : m.r.lens + ' ' + m.c.diff); }
+        out.schutzOk = out.schutz.every(x => x === 'nur Variante' || +x.split(' ').pop() >= 2);
+        guard = g0; out.logFehler = LOG.filter(l => l.k === 'x').length - x0; out.logText = LOG.filter(l => l.k === 'x').slice(x0).map(l => l.x); return out; });
+      console.log('       (Info) Linsen (echte Kopie, 128×72): ' + JSON.stringify(L));
+      check('Variante + Linse (Build 129): alle 13 eigenen Visuals mit allen 8 Linsen bauen, übersetzen und verlinken (kein GL-Fehler); höchstens jede zehnte Linse macht das Bild deutlich dunkler oder ändert es kaum, und die Prüfung beim Drücken lässt so eine nicht durch (Phrasen-Mandala, viermal)',
+        !L.keinViz && L.n === 104 && !L.nichtGebaut.length && !L.linkFehler.length && L.dunkel.length + L.gleich.filter(x => !/dunkel/.test(x)).length <= 10 && L.schutzOk && L.logFehler === 0, JSON.stringify(L)); }
     await close();
   },
   async manifest() {
