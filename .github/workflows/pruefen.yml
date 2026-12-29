@@ -3,12 +3,13 @@ on: [push, pull_request]
 # Fest auf Ubuntu 24.04 (Build 125): „ubuntu-latest“ war am 17.11.2026 Ubuntu 26.04, das Playwright 1.56.1 nicht kennt („Playwright does not support
 # chromium on ubuntu26.04-x64“, die Prüfung brach schon beim Installieren ab). Wechsel auf 26.04 erst zusammen mit einem neueren Playwright (1.65.1 kennt es)
 # und einem Vergleichslauf der Zeitgrenzen in test/browser.js.
+# checkout und setup-node seit Build 131 in v7: v4 läuft auf Node 20, das GitHub abgeschafft hat (lief zuletzt nur noch erzwungen auf Node 24, mit Warnung).
 jobs:
   pruefen:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Syntax aller Skripte (auch die eigene Butterchurn-Kopie)
@@ -25,8 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Playwright und Chromium holen
@@ -39,8 +40,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Playwright und Chromium holen

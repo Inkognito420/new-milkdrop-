@@ -23,6 +23,7 @@ function dPack() {
     standalone: !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)),
     favs: [...favs],
     weg: [...WEG],                                                    // Build 128: ausgeblendete Visuals
+    rezepte: window.rezeptPack ? rezeptPack() : undefined,            // Build 131: Mixe, Varianten und Baukasten-Visuals mit Stern (js/10b), sonst gingen ihre Sterne beim Laden verloren
     profiles: slimProfiles(true),
     settings: { toggles: store.get('am-toggles', null), gain: store.get('am-gain2', null), lat: store.get('am-lat', null), quality: store.get('am-quality', null), color: store.get('am-color', null) },
     journal: { cols: JR_COLS, runs: JR.runs, tracks: JR.tracks, sess: JR.sess }
@@ -38,9 +39,15 @@ function jrMergeTrack(L, T) {                                          // ergän
 }
 // Prüft eine Sicherung (apply = false: nur zählen) oder führt sie mit dem Stand hier zusammen (apply = true)
 function dMerge(o, apply) {
-  const res = { favs: 0, weg: 0, prof: 0, runs: 0, runsAll: 0, tracks: 0, sess: 0 };
-  for (const n of (Array.isArray(o.favs) ? o.favs : [])) if (typeof n === 'string' && n.length < 300 && !favs.has(n) && presets[n]) { res.favs++; if (apply) favs.add(n); }
-  for (const n of (Array.isArray(o.weg) ? o.weg : [])) if (typeof n === 'string' && n.length < 300 && !WEG.has(n) && presets[n]) { res.weg++; if (apply) WEG.add(n); }   // Build 128: nur hinzufügen
+  const res = { favs: 0, fehlt: 0, weg: 0, prof: 0, runs: 0, runsAll: 0, tracks: 0, sess: 0 };
+  const rz = window.rezeptMerge ? rezeptMerge(o.rezepte, apply) : { neu: 0, namen: new Map(), kaputt: new Set() };   // Build 131: zuerst die Rezepte, dann gibt es ihre Namen hier auch
+  res.favs = rz.neu; res.fehlt = rz.kaputt.size;
+  for (const n of (Array.isArray(o.favs) ? o.favs : [])) if (typeof n === 'string' && n.length < 300 && !favs.has(n) && !rz.namen.has(n) && !rz.kaputt.has(n)) {
+    if (presets[n]) { res.favs++; if (apply) favs.add(n); } else res.fehlt++;   // fehlt: gibt es hier nicht (z. B. Mix aus einer Sicherung vor Build 131, ohne Rezept)
+  }
+  for (const n0 of (Array.isArray(o.weg) ? o.weg : [])) if (typeof n0 === 'string' && n0.length < 300 && !rz.kaputt.has(n0)) {   // Build 128: nur hinzufügen
+    const n = rz.namen.get(n0) || n0; if (!WEG.has(n) && (presets[n] || rz.namen.has(n0))) { res.weg++; if (apply) WEG.add(n); }
+  }
   const pr = o.profiles && typeof o.profiles === 'object' ? o.profiles : {};
   for (const n in pr) {
     const Q = pr[n]; if (!presets[n] || !Q || typeof Q !== 'object') continue;
@@ -98,6 +105,7 @@ let dPend = null, dT = 0, sayT = 0;
 const sayFor = (t, ms = 7000) => { say(t); clearTimeout(sayT); sayT = setTimeout(() => say(''), ms); };
 function dOpen(showText) { dEl.pane.hidden = false; dEl.text.hidden = !showText; dEl.sum.textContent = ''; dEl.apply.disabled = true; dEl.set.checked = false; dPend = null; }
 const dDate = s => { const d = new Date(s * 1000), p = x => String(x).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const dFehlt = m => m.fehlt ? ' ' + (m.fehlt === 1 ? 'Ein Stern geht nicht mit: das Visual gibt es hier nicht' : m.fehlt + ' Sterne gehen nicht mit: die Visuals gibt es hier nicht') + ' (z. B. ein Mix aus einer älteren Sicherung).' : '';
 function dShow(text) {
   const r = dParse(text);
   if (r.err) { dEl.sum.textContent = r.err; dEl.apply.disabled = true; dPend = null; return; }
@@ -108,7 +116,7 @@ function dShow(text) {
   if (m.prof) parts.push(m.prof + ' besser vermessene Presets');
   if (m.runs) parts.push(m.runs + ' neue Läufe in der Mitschrift (' + m.runsAll + ' in der Datei)');
   if (m.tracks) parts.push(m.tracks + (m.tracks === 1 ? ' neuer oder ergänzter Track' : ' neue oder ergänzte Tracks'));
-  dEl.sum.textContent = 'Sicherung vom ' + dDate(r.o.at || 0) + ' · Build ' + jrInt(r.o.build) + (r.o.standalone ? ' · aus dem Icon' : ' · aus Safari') + ' · bringt mit: ' + (parts.length ? parts.join(', ') : 'nichts Neues, alles schon da') + '.';
+  dEl.sum.textContent = 'Sicherung vom ' + dDate(r.o.at || 0) + ' · Build ' + jrInt(r.o.build) + (r.o.standalone ? ' · aus dem Icon' : ' · aus Safari') + ' · bringt mit: ' + (parts.length ? parts.join(', ') : 'nichts Neues, alles schon da') + '.' + dFehlt(m);
   dEl.set.disabled = !r.o.settings;
   dEl.apply.disabled = false;
 }
@@ -165,7 +173,7 @@ dEl.apply.addEventListener('click', () => {
   if (m.runs) parts.push(m.runs + ' Läufe');
   if (m.tracks) parts.push(m.tracks + ' Tracks');
   if (setDid) parts.push('Einstellungen');
-  const txt = 'Geladen und zusammengeführt: ' + (parts.length ? parts.join(', ') : 'nichts Neues (alles war schon da)') + '.';
+  const txt = 'Geladen und zusammengeführt: ' + (parts.length ? parts.join(', ') : 'nichts Neues (alles war schon da)') + '.' + dFehlt(m);
   rea(txt); dEl.sum.textContent = txt; sayFor(txt);
 });
 let dClearT = 0;

@@ -380,10 +380,8 @@ function bkShow(m, tag) {
   return true;
 }
 // Rezepte: Baukasten-Visuals mit Stern bleiben (nmd:baukasten: Name und Rezept mit Zufallswerten)
-function bkSave() {
-  const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.bk && !EIGEN.has(n)) keep.push({ n, bk: p.bk }); }
-  store.set('baukasten', keep);
-}
+const bkKeep = () => { const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.bk && !p.lens && !EIGEN.has(n)) keep.push({ n, bk: p.bk }); } return keep; };
+const bkSave = () => store.set('baukasten', bkKeep());
 { const saved = store.get('baukasten', []); let ok = 0, lost = 0;
   if (Array.isArray(saved)) for (const x of saved) {
     if (!x || typeof x.n !== 'string' || !x.bk || typeof x.bk !== 'object') continue;
@@ -393,10 +391,8 @@ function bkSave() {
 $('fav').addEventListener('click', () => { if ((presets[curName] && presets[curName].bk && !EIGEN.has(curName)) || store.get('baukasten', []).some(x => x && !favs.has(x.n))) bkSave(); });
 
 // Rezepte: Varianten mit Stern bleiben (nmd:linsen, nur Name, Visual, Linse und die vier Zufallswerte)
-function lensSave() {
-  const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.lens) keep.push({ n, base: p.lens.base, lens: p.lens.lens, seed: p.lens.seed }); }
-  store.set('linsen', keep);
-}
+const lensKeep = () => { const keep = []; for (const n of favs) { const p = presets[n]; if (p && p.lens) keep.push({ n, base: p.lens.base, lens: p.lens.lens, seed: p.lens.seed }); } return keep; };
+const lensSave = () => store.set('linsen', lensKeep());
 { const saved = store.get('linsen', []); let ok = 0, lost = 0;
   if (Array.isArray(saved)) for (const r of saved) {
     if (!r || typeof r.n !== 'string' || typeof r.base !== 'string') continue;
@@ -452,17 +448,87 @@ async function mixNow() {
 setInterval(() => { const S = MIX.st; if (!S.made && !S.rejected && !S.lens && !S.bau) return; erg('Mix (letzte Minute): ' + S.made + ' gezeigt, davon ' + S.auto + ' automatisch, ' + S.rejected + ' verworfen' + (S.lens ? ', ' + S.lens + ' Varianten eigener Visuals' : '') + (S.bau ? ', ' + S.bau + ' aus dem Baukasten' : '') + (Object.keys(S.why).length ? ' (' + Object.entries(S.why).map(([k, n]) => k + ' ' + n).join(', ') + ')' : '') + ' · Anteil ' + Math.round(MIX.share * 100) + ' %' + (S.chkN ? ' · Prüfen hielt die Seite Ø ' + Math.round(S.chkSum / S.chkN) + ' ms an, längstes ' + Math.round(S.chkMax) + ' ms (' + S.chkN + ' Prüfungen)' : '')); MIX.st = { made: 0, rejected: 0, auto: 0, why: {} }; }, 60000);
 
 // ===== Rezepte: Mixe mit Stern bleiben =====
-function mixSave() {
-  const keep = []; for (const n of favs) { const p = presets[n]; if (isMix(n) && p && p.mix) keep.push({ n, a: p.mix.a, b: p.mix.b, f: p.mix.f }); }
-  MIX.recipes = keep; store.set('mixe', keep);
+// Build 131: „Formen dazu“ auf einem Auto-Mix braucht dessen Rezept mit (basis). Der Auto-Mix selbst hat meist keinen Stern und fehlte darum nach dem Neustart:
+// der gesternte Mix ließ sich nicht mehr bauen, Stern und Mix waren weg („ohne Eltern (entfernt)“, in Build 129/130 nachgestellt).
+function mixKeep() {
+  const keep = [];
+  for (const n of favs) {
+    const p = presets[n]; if (!isMix(n) || !p || !p.mix) continue;
+    const r = { n, a: p.mix.a, b: p.mix.b, f: p.mix.f }, A = presets[r.a];
+    if (r.f === 'plus' && A && A.mix) r.basis = { a: A.mix.a, b: A.mix.b, f: A.mix.f };
+    keep.push(r);
+  }
+  return keep;
 }
-{ const saved = store.get('mixe', []); let ok = 0, lost = 0;
+function mixSave() { MIX.recipes = mixKeep(); store.set('mixe', MIX.recipes); }
+const mixSame = (p, r) => !!(p && p.mix && p.mix.a === r.a && p.mix.b === r.b && p.mix.f === r.f);
+// Rezepte aus Build 129/130 haben keine basis. Die Eltern stehen dann nur als Kurznamen im Namen der Grundlage („Mix · Kurzname × Kurzname“): sind beide eindeutig
+// (311 von 367 Presets), wird sie daraus nachgebaut. Ob ihre Formen von der Bewegung oder vom Look kamen, steht nirgends: genommen wird die Bewegung.
+function mixBasisAusName(n) {
+  const m = /^Mix · (.+) × (.+)$/.exec(n || ''); if (!m) return null;
+  const find = s => { const t = names.filter(x => !isOwn(x) && mixShort(x) === s); return t.length === 1 ? t[0] : ''; };
+  const a = find(m[1]), b = find(m[2]) || find(m[2].replace(/ \d+$/, ''));   // „… 2“ am Ende kann der Zähler für gleiche Namen sein
+  return a && b ? { a, b, f: 'a' } : null;
+}
+// Mix aus einem gespeicherten Rezept. Fehlt die Grundlage (oder heißt hier etwas anderes so), wird sie zuerst gebaut, ohne Stern. neu: Namen der so gebauten Grundlagen.
+function mixFromRecipe(r, neu) {
+  let a = r.a;
+  if (r.f === 'plus' && r.basis && !mixSame(presets[a], r.basis)) {
+    const A = mixBuild(r.basis); if (!A || A.mix.f === 'plus') return null;
+    a = presets[a] ? mixName(r.basis) : a;
+    if (!presets[a]) { presets[a] = A; if (neu) neu.push(a); }
+  }
+  return mixBuild({ a, b: r.b, f: r.f });
+}
+{ const saved = store.get('mixe', []); let ok = 0, lost = 0, alt = 0;
   if (Array.isArray(saved)) for (const pass of [0, 1]) for (const r of saved) {   // Build 129: erst Kreuzungen, dann „Formen dazu“ (kann auf einer Kreuzung aufbauen)
     if (!r || typeof r.n !== 'string' || !isMix(r.n) || (r.f === 'plus') !== (pass === 1)) continue;
-    const p = mixBuild(r); if (p) { presets[r.n] = p; ok++; } else { lost++; favs.delete(r.n); }
+    const nachbau = r.f === 'plus' && isMix(r.a) && !r.basis && !presets[r.a] && !!(r.basis = mixBasisAusName(r.a));
+    const p = mixFromRecipe(r);
+    // Ein Rezept im Speicher hatte immer einen Stern (Stern weg = Rezept sofort gelöscht). Fehlt er hier, hat ihn der Fehler beim letzten Start gelöscht: zurückgeben
+    if (p && nachbau) { alt++; favs.add(r.n); }
+    if (p) { presets[r.n] = p; ok++; if (WEG.has(r.n)) MIX.bad.add(p.mix.a + '|' + p.mix.b); } else { lost++; favs.delete(r.n); }
   }
   MIX.recipes = Array.isArray(saved) ? saved.filter(r => r && presets[r.n]) : [];
+  if (alt) { store.set('am-favs', [...favs]); mixSave(); rea('Verlorene Mixe mit Stern (Build 129/130): ' + alt + ' gerettet, Grundlage aus dem Namen nachgebaut (Formen können abweichen)'); }
   if (ok || lost) rea('Mixe mit Stern: ' + ok + ' gebaut' + (lost ? ', ' + lost + ' ohne Eltern (entfernt)' : '')); }
 $('fav').addEventListener('click', () => { if (isMix(curName) || MIX.recipes.some(r => !favs.has(r.n))) mixSave(); });   // läuft nach dem Stern-Knopf (js/05): Stern gesetzt = Rezept speichern, weg = löschen
+
+// ===== Build 131: Rezepte in „Sichern/Laden“ (js/07) =====
+// Eine Sicherung nennt Sterne nur beim Namen. Mixe, Linsen-Varianten und Baukasten-Visuals gibt es im anderen Speicher (Safari und Icon teilen sich auf dem
+// iPhone keinen, neues Handy) aber nicht: ihre Sterne fielen beim Laden still weg. Darum wandern ihre Rezepte mit und werden dort neu gebaut.
+function rezeptPack() { return { mixe: mixKeep(), linsen: lensKeep(), baukasten: bkKeep() }; }
+const REZEPT = {                                                     // bau: Preset oder null; gleich: dasselbe Rezept?; name: freier Name, wenn hier schon etwas anderes so heißt
+  mixe: { ok: r => isMix(r.n), bau: (r, neu) => mixFromRecipe(r, neu), gleich: (p, q) => mixSame(p, q.mix), name: p => mixName(p.mix) },
+  linsen: { ok: r => typeof r.base === 'string' && r.n.indexOf(r.base + ' + ') === 0, bau: r => lensBuild({ base: r.base, lens: typeof r.lens === 'string' ? r.lens : '', seed: r.seed }),
+    gleich: (p, q) => !!p.lens && p.lens.base === q.lens.base && p.lens.lens === q.lens.lens && p.lens.seed.join() === q.lens.seed.join(), name: p => lensName(p.lens) },
+  baukasten: { ok: r => r.n.indexOf('Bau · ') === 0 && !!r.bk && typeof r.bk === 'object' && window.BK.okSeed(r.bk.seed), bau: r => window.BK.visual(r.bk),
+    gleich: (p, q) => !!p.bk && !p.lens && ['form', 'farbe', 'raum', 'licht'].every(k => p.bk[k] === q.bk[k]) && String(p.bk.seed) === String(q.bk.seed), name: p => bkName(p.bk) }
+};
+// Führt die Rezepte einer Sicherung mit den Sternen hier zusammen. apply = false: nur zählen, danach ist alles wie vorher.
+// Ergebnis: neu = Zahl neuer Sterne, namen = Name in der Sicherung → Name hier, kaputt = nicht baubar (Eltern hier unbekannt oder Rezept beschädigt).
+function rezeptMerge(R, apply) {
+  const out = { neu: 0, namen: new Map(), kaputt: new Set() }, probe = [];
+  if (!R || typeof R !== 'object') return out;
+  for (const art in REZEPT) {
+    const Z = REZEPT[art], L = (Array.isArray(R[art]) ? R[art] : []).filter(r => r && typeof r === 'object' && typeof r.n === 'string' && r.n.length < 300 && Z.ok(r));
+    if (art === 'mixe') L.sort((x, y) => (x.f === 'plus') - (y.f === 'plus'));   // erst Kreuzungen, dann „Formen dazu“
+    for (const r of L) {
+      let p = null; try { p = Z.bau(r, probe); } catch (e) {}
+      if (!p) { out.kaputt.add(r.n); continue; }
+      const da = [...favs].find(n => presets[n] && Z.gleich(presets[n], p));
+      if (da) { out.namen.set(r.n, da); continue; }                   // hat hier schon einen Stern
+      const n = !presets[r.n] || Z.gleich(presets[r.n], p) ? r.n : Z.name(p);
+      out.namen.set(r.n, n); out.neu++;
+      if (!apply) continue;
+      presets[n] = p; tunedCache.delete(n); favs.add(n);
+    }
+  }
+  if (!apply) for (const n of probe) delete presets[n];
+  else if (out.neu) { mixSave(); lensSave(); bkSave(); }
+  return out;
+}
+window.rezeptPack = rezeptPack; window.rezeptMerge = rezeptMerge;
+
 { const b = $('mixBtn'); if (b) { b.hidden = false; b.addEventListener('click', () => { mixNow(); }); } }
 window.__MIX = MIX; window.mixNow = mixNow; window.mixBuild = mixBuild; window.plusBuild = plusBuild; window.mixMove = mixMove; window.lensBuild = lensBuild; window.bkFind = bkFind; window.bkMutate = bkMutate; window.lensFind = lensFind; window.LENS = LENS; window.mixPrepare = mixPrepare; window.mixJudge = mixJudge;
