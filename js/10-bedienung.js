@@ -99,7 +99,7 @@ function gfxPop(icon, cls) {                                         // icon: Na
 // ===== Build 128 (Emmo): „Will ich nicht mehr sehen“ (Wisch nach unten) =====
 // Das laufende Visual kommt nie wieder von selbst dran (WEG, js/05; usable() in js/08 lässt es weg, auch als Mix-Partner).
 // 5 Sekunden lang holt „Rückgängig“ es sofort zurück, später die Liste „Ausgeblendet“ unter „Mehr“. Gezielt aus „Eigene“ geht es weiterhin.
-// Ein Mix hat keinen festen Namen: dann wird nur diese Paarung für die Sitzung gesperrt.
+// Ein Mix ohne Stern hat keinen festen Namen: dann wird nur diese Paarung für die Sitzung gesperrt. Mit Stern gilt er wie jedes andere Visual (Build 131).
 const wegBox = $('wegBox');
 function wegBuild() {
   if (!wegBox) return;
@@ -117,6 +117,7 @@ function wegBuild() {
 }
 function wegBack(n, show) {
   if (!WEG.delete(n)) return false;
+  { const p = presets[n]; if (p && p.mix && window.__MIX) __MIX.bad.delete(p.mix.a + '|' + p.mix.b); }   // Build 131: Mix mit Stern zurückgeholt, die Paarung darf wieder
   wegSave(); erg('Zurückgeholt: „' + n + '“' + (show ? ' (Rückgängig)' : ' (Liste unter „Mehr“)'));
   if (!$('fine').hidden) wegBuild();
   if (!ownList.hidden) ownBuild();
@@ -125,13 +126,14 @@ function wegBack(n, show) {
 }
 function wegNow() {
   const n = curName; if (!n || !viz) return false;
-  if (presets[n] && presets[n].lens) {                                // Build 129: Variante mit Linse kommt ohnehin nicht von selbst wieder
+  const p = presets[n], stern = favs.has(n);                          // Build 131: mit Stern hat auch ein Mix oder eine Variante einen festen Namen und kommt über die Favoriten
+  if (p && p.mix && window.__MIX) __MIX.bad.add(p.mix.a + '|' + p.mix.b);   // wieder: dann wie jedes andere Visual auf die Liste (vorher: Meldung „kommt nicht wieder“, kam aber)
+  if (!stern && p && (p.lens || (p.bk && !EIGEN.has(n)))) {           // Build 129/130: Variante mit Linse oder aus dem Baukasten kommt ohne Stern ohnehin nicht von selbst wieder
     erg('Ausgeblendet: Variante „' + n + '“ (kommt nicht wieder, das Visual selbst bleibt)');
     gfxPop('ban', 'ban'); nextPreset(1.0, undefined, false, 'v'); toast('Diese Variante kommt nicht wieder');
     return true;
   }
-  if (n.indexOf('Mix · ') === 0) {
-    const p = presets[n]; if (p && p.mix && window.__MIX) __MIX.bad.add(p.mix.a + '|' + p.mix.b);
+  if (!stern && n.indexOf('Mix · ') === 0) {
     erg('Ausgeblendet: Mix „' + n + '“ (diese Paarung kommt in dieser Sitzung nicht wieder)');
     gfxPop('ban', 'ban'); nextPreset(1.0, undefined, false, 'v'); toast('Dieser Mix kommt nicht wieder');
     return true;

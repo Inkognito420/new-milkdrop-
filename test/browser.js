@@ -843,15 +843,105 @@ const SZ = {
       const out = { ok, n: curName, basis: p && p.lens && p.lens.base, linse: p && p.lens && p.lens.lens, toast: $('toastTxt').textContent };
       if (p && p.lens) { if (!favs.has(curName)) $('fav').click(); out.comp = p.comp; out.saved = store.get('linsen', []).map(x => x.n); out.anker = p.mix ? 'gekreuzt' : null; out.eigenHot = !!document.querySelector('#ownList') && (ownBuild(), !!document.querySelector('#ownList button.hot[data-n="' + N + '"]')); }
       return out; });
+    const bau = await page.evaluate(async () => {   // Build 130: Mix auf einem Baukasten-Visual = Geschwister (1-2 Bausteine getauscht), Stern = Rezept (nmd:baukasten)
+      const g0 = guard; guard = false; const N = 'Eigen · Peak · Strahlen', R0 = presets[N].bk; auto = false; loadByName(N, 0);
+      const ok = await mixNow(), p = presets[curName]; guard = g0;
+      const out = { ok, n: curName, bk: p && p.bk, toast: $('toastTxt').textContent };
+      if (p && p.bk) { out.getauscht = ['form', 'farbe', 'raum', 'licht'].filter(k => p.bk[k] !== (R0[k] || 'normal')); if (!favs.has(curName)) $('fav').click(); out.comp = p.comp; out.saved = store.get('baukasten', []).map(x => x.n); out.kreuz = !!p.mix; }
+      return out; });
     const star = await page.evaluate(n => { if (!/^Mix · /.test(curName) && /^Mix · /.test(n || '')) loadByName(n, 0); if (!/^Mix · /.test(curName)) return null; if (!favs.has(curName)) $('fav').click(); return { n: curName, saved: store.get('mixe', []).map(x => x.n) }; }, am.abschnitt);
     await page.reload(); await page.waitForFunction(() => window.__AM_STEP === 16, null, { timeout: 30000 });
     const back = star && await page.evaluate(n => ({ da: !!presets[n], fav: favs.has(n), laden: loadByName(n, 0) }), star.n);
     const lnBack = ln.comp && await page.evaluate(n => ({ gleich: presets[n] && presets[n].comp, fav: favs.has(n), laden: loadByName(n, 0) }), ln.n);
+    const bauBack = bau.comp && await page.evaluate(n => ({ gleich: presets[n] && presets[n].comp, fav: favs.has(n), laden: loadByName(n, 0) }), bau.n);
+    console.log('       (Info) Baukasten-Mix: ' + JSON.stringify(Object.assign({}, bau, { comp: !!bau.comp })));
+    check('Mix auf einem Baukasten-Visual (Build 130): „Geschwister“ mit 1-2 getauschten Bausteinen (oder, wenn keiner passt, eine neue Variante), Name „Bau · …“, keine Kreuzung; Stern speichert das Rezept, nach dem Neuladen gleich (gleicher Shader), mit Stern, lässt sich laden', bau.ok && /^Bau · /.test(bau.n) && !bau.kreuz && (bau.getauscht.length >= 1 && bau.getauscht.length <= 2 ? /Neu gebaut/.test(bau.toast) : /Variante/.test(bau.toast)) && bau.saved.includes(bau.n) && bauBack && bauBack.gleich === bau.comp && bauBack.fav && bauBack.laden, JSON.stringify(Object.assign({}, bau, { comp: !!bau.comp, bauBack: bauBack && { gleich: bauBack.gleich === bau.comp, fav: bauBack.fav, laden: bauBack.laden } })));
     console.log('       (Info) Linse: ' + JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp })));
     check('Mix auf einem eigenen Visual (Build 129): neue Variante mit Linse („<Visual> + <Linse>“, Meldung), kein Kreuzen (kein Anker); Stern speichert das Rezept, nach dem Neuladen ist die Variante gleich (gleicher Shader), hat ihren Stern und lässt sich laden; „Eigene“ markiert das Visual', ln.ok && ln.basis === 'Eigen · Peak · Klangkörper' && /^Eigen · Peak · Klangkörper \+ /.test(ln.n) && /Variante/.test(ln.toast) && ln.anker === null && ln.saved.includes(ln.n) && ln.eigenHot && lnBack && lnBack.gleich === ln.comp && lnBack.fav && lnBack.laden, JSON.stringify(Object.assign({}, ln, { comp: !!ln.comp, lnBack: lnBack && { gleich: lnBack.gleich === ln.comp, fav: lnBack.fav, laden: lnBack.laden } })));
     check('Mix: Stern speichert das Rezept (nmd:mixe), nach dem Neuladen ist der Mix wieder da, hat seinen Stern und lässt sich laden', star && star.saved.includes(star.n) && back.da && back.fav && back.laden, JSON.stringify({ star, back }));
     check('Mix: keine Seitenfehler', errs.length === 0, errs.join(' | '));
     await close();
+  },
+  async rezepte() {
+    // Build 131, drei Fehler aus Build 128-130 (alle am alten Stand nachgestellt):
+    // 1. „Formen dazu“ auf einem Auto-Mix, mit Stern: nach dem Neustart fehlte die Grundlage, Mix und Stern waren weg.
+    // 2. „Nie wieder zeigen“ auf einem Mix oder einer Variante MIT Stern: Meldung „kommt nicht wieder“, kam aber über die Favoriten wieder.
+    // 3. Sichern/Laden nahm nur die Namen mit: gesternte Mixe, Varianten und Baukasten-Visuals fielen beim Laden still weg.
+    const { page, errs, close } = await open({ real: true });
+    // Vergleich zweier Fassungen eines Visuals: Shader, Formeln, Grundwerte, welche Formen an sind (die Grundwerte der Formen füllt Butterchurn beim Laden selbst auf)
+    const BILD = `(n => { const p = presets[n], f = x => [!!(x.baseVals && x.baseVals.enabled), x.init_eqs_str || '', x.frame_eqs_str || '', x.point_eqs_str || ''];
+      return p ? JSON.stringify([p.comp, p.warp, p.init_eqs_str, p.frame_eqs_str, p.pixel_eqs_str, p.baseVals, p.shapes.map(f), p.waves.map(f)]) : null; })`;
+    const r = await page.evaluate(BILD => {
+      auto = false; guard = false; __MIX.share = 0;
+      const out = {}, N = names.filter(n => !isOwn(n) && !DEAD.has(n)), stern = n => { loadByName(n, 0); if (!favs.has(n)) $('fav').click(); };
+      const paar = skip => { for (let i = skip; i < 1200; i++) { const x = { a: N[i % N.length], b: N[(i * 7 + 3) % N.length], f: 'a' }, p = mixBuild(x); if (p) return [x, p, i]; } };
+      const formen = base => { for (const x of N) { const y = { a: base, b: x, f: 'plus' }, p = plusBuild(y); if (p) return [y, p]; } };
+      // Auto-Mix ohne Stern, darauf Formen dazu mit Stern; dazu eine Kreuzung, eine Linsen-Variante und ein Baukasten-Visual mit Stern
+      const [kr, kp, i0] = paar(0), nk = mixName(kr); presets[nk] = kp; loadByName(nk, 0);
+      const [pr, pp] = formen(nk), np = mixName(pr); presets[np] = pp; stern(np);
+      const [xr, xp] = paar(i0 + 40), nx = mixName(xr); presets[nx] = xp; stern(nx);
+      const lr = { base: 'Eigen · Peak · Strahlen', lens: 'Wirbel', seed: [0.11, 0.22, 0.33, 0.44] }, nl = lensName(lr); presets[nl] = lensBuild(lr); stern(nl);
+      const br = { form: 'nebel', farbe: 'prisma', raum: 'Spiegel', licht: 'puls', seed: [0.5, 0.6, 0.7, 0.8] }, nb = bkName(br); presets[nb] = BK.visual(br); stern(nb);
+      out.namen = [np, nx, nl, nb]; out.grund = nk; out.grundOhneStern = !favs.has(nk);
+      out.bild = out.namen.map(n => (0, eval)(BILD)(n));
+      out.basis = (store.get('mixe', []).find(x => x.n === np) || {}).basis; out.basisSoll = { a: kr.a, b: kr.b, f: kp.mix.f };
+      out.linseNurEinmal = !store.get('baukasten', []).some(x => x.n === nl) && store.get('linsen', []).some(x => x.n === nl);
+      // 2. nie wieder, mit Stern: auf die Liste, gespeichert, nicht wählbar, Paarung gesperrt; Rückgängig holt alles zurück
+      out.weg = out.namen.map(n => { loadByName(n, 0); const mx = presets[n].mix, key = mx && mx.a + '|' + mx.b; wegNow();
+        const w = { liste: WEG.has(n) && store.get('weg', []).includes(n), zu: !usable(n) && curName !== n, paar: !key || __MIX.bad.has(key), undo: !$('toastBtn').hidden };
+        $('toastBtn').click(); w.zurueck = !WEG.has(n) && usable(n) && curName === n && favs.has(n) && (!key || !__MIX.bad.has(key)); return w; });
+      // ohne Stern wie bisher: nur für die Sitzung, nichts auf der Liste
+      loadByName(nk, 0); wegNow(); out.ohneStern = !WEG.has(nk) && __MIX.bad.has(kr.a + '|' + kr.b) && /Dieser Mix kommt nicht wieder/.test($('toastTxt').textContent); __MIX.bad.delete(kr.a + '|' + kr.b);
+      loadByName(nx, 0); wegNow();   // bleibt ausgeblendet (für Neustart und Sicherung)
+      out.sicherung = JSON.stringify(dPack());
+      return out; }, BILD);
+    const gut = r.weg.every(w => w.liste && w.zu && w.paar && w.undo && w.zurueck);
+    check('„Nie wieder zeigen“ (Build 131) gilt auch für Mix, Formen-Mix, Linsen-Variante und Baukasten-Visual MIT Stern: auf der Liste, gespeichert, nicht mehr wählbar; „Rückgängig“ holt sie zurück; ohne Stern wie bisher nur für die Sitzung', gut && r.ohneStern, JSON.stringify({ weg: r.weg, ohneStern: r.ohneStern }));
+    // 1. Neustart
+    await page.reload(); await page.waitForFunction(() => window.__AM_STEP === 16, null, { timeout: 60000 });
+    await page.evaluate(f => { window.__bild = (0, eval)(f); }, BILD);
+    const n1 = await page.evaluate(({ namen, grund }) => ({ bild: namen.map(__bild), fav: namen.map(n => favs.has(n)), grundOhneStern: !favs.has(grund), basis: rezeptPack().mixe.filter(x => x.f === 'plus').every(x => x.basis), wegBleibt: WEG.has(namen[1]) && !usable(namen[1]),
+      paarZu: __MIX.bad.has(presets[namen[1]] && presets[namen[1]].mix.a + '|' + presets[namen[1]].mix.b), log: LOG.filter(l => /mit Stern/.test(l.x)).map(l => l.x) }), r);
+    check('Stern bleibt nach dem Neustart (Build 131): „Formen dazu“ auf einem Auto-Mix OHNE Stern wird samt Grundlage neu gebaut (Rezept mit basis), Kreuzung, Linse und Baukasten ebenso, alle gleich wie vorher; Ausgeblendetes bleibt ausgeblendet',
+      r.grundOhneStern && JSON.stringify(r.basis) === JSON.stringify(r.basisSoll) && r.linseNurEinmal && n1.bild.every((b, i) => b && b === r.bild[i]) && n1.fav.every(Boolean) && n1.grundOhneStern && n1.basis && n1.wegBleibt && n1.paarZu, JSON.stringify({ basis: r.basis, soll: r.basisSoll, linse: r.linseNurEinmal, gleich: n1.bild.map((b, i) => b === r.bild[i]), fav: n1.fav, weg: n1.wegBleibt, paar: n1.paarZu, log: n1.log }));
+    // Rezepte aus Build 129/130 (ohne basis): Eltern aus dem Namen, wenn die Kurznamen eindeutig sind; sonst wie bisher weg
+    const alt = await page.evaluate(() => { const zahl = {}, N = names.filter(n => !isOwn(n)); for (const n of N) zahl[mixShort(n)] = (zahl[mixShort(n)] || 0) + 1;
+      const U = N.filter(n => zahl[mixShort(n)] === 1 && !/ × | \+ /.test(mixShort(n))), M = N.filter(n => zahl[mixShort(n)] > 1);
+      let k = null, nk = '', y = '';   // ein Paar mit eindeutigen Kurznamen, auf das noch Formen passen (4 von 367 Presets haben keinen freien Platz)
+      for (let i = 0; i < 1200 && !y; i++) { const x = { a: U[i % U.length], b: U[(i * 5 + 2) % U.length], f: 'a' }, q = mixBuild(x); if (!q) continue;
+        k = x; nk = 'Mix · ' + mixShort(x.a) + ' × ' + mixShort(x.b); presets[nk] = q; y = U.find(z => plusBuild({ a: nk, b: z, f: 'plus' })) || ''; }
+      const nd = 'Mix · ' + mixShort(M[0]) + ' × ' + mixShort(k.b);
+      const liste = [{ n: nk + ' + Alt', a: nk, b: y, f: 'plus' }, { n: nd + ' + Alt', a: nd, b: y, f: 'plus' }];
+      localStorage.setItem('nmd:mixe', JSON.stringify(liste)); localStorage.setItem('nmd:am-favs', JSON.stringify([names[2], liste[1].n])); return { liste, k, f: names[2] }; });   // der Stern des ersten ist schon weg (so sah es nach dem Fehler und einem weiteren Stern aus)
+    await page.reload(); await page.waitForFunction(() => window.__AM_STEP === 16, null, { timeout: 60000 });
+    const altN = await page.evaluate(({ liste: L, f }) => ({ sterne: [favs.size, favs.has(f), store.get('am-favs', []).includes(L[0].n)], da: L.map(x => !!presets[x.n] && favs.has(x.n)), mix: presets[L[0].a] && presets[L[0].a].mix, gespeichert: store.get('mixe', []).filter(x => x.n === L[0].n).map(x => x.basis), log: LOG.filter(l => /Build 129\/130/.test(l.x)).map(l => l.x) }), alt);
+    check('Verlorene Mixe aus Build 129/130 (Rezept ohne basis, Stern schon gelöscht): Grundlage aus eindeutigen Kurznamen nachgebaut, Stern zurück, jetzt mit basis gespeichert (Protokoll sagt es); bei mehrdeutigem Namen fällt der Stern wie bisher weg', altN.sterne.join() === '2,true,true' && altN.da[0] && !altN.da[1] && altN.mix && altN.mix.a === alt.k.a && altN.mix.b === alt.k.b && altN.gespeichert[0] && altN.gespeichert[0].a === alt.k.a && altN.log.length === 1, JSON.stringify(altN));
+    await close();
+    // 3. Sicherung auf einem anderen Gerät laden (leerer Speicher)
+    const g2 = await open({ real: true });
+    await g2.page.evaluate(f => { window.__bild = (0, eval)(f); auto = false; }, BILD);
+    const l = await g2.page.evaluate(({ namen, grund, sicherung }) => {
+      const S = JSON.parse(sicherung), out = {}, vorher = Object.keys(presets).length, f0 = favs.size;
+      const v = dMerge(S, false); out.vorschau = v.favs; out.unveraendert = Object.keys(presets).length === vorher && favs.size === f0 && WEG.size === 0;
+      dShow(sicherung); out.text = $('dSum').textContent;
+      const m = dMerge(S, true); out.neu = m.favs; out.fehlt = m.fehlt; out.weg = m.weg === 1 && WEG.has(namen[1]) && !usable(namen[1]);
+      out.bild = namen.map(__bild); out.fav = namen.map(n => favs.has(n)); out.grundOhneStern = !favs.has(grund);
+      out.gespeichert = [store.get('mixe', []).length, store.get('linsen', []).length, store.get('baukasten', []).length, namen.every(n => store.get('am-favs', []).includes(n))];
+      const w = dMerge(S, false); out.nochmal = w.favs + w.weg + w.fehlt;
+      // Sicherung vor Build 131 (ohne Rezepte): sagt, dass Sterne fehlen; kaputte Rezepte stören nicht und überschreiben nichts
+      const A = JSON.parse(sicherung); delete A.rezepte; A.favs = ['Mix · gibt es nicht × auch nicht', names[3]]; const a = dMerge(A, false); out.alt = [a.favs, a.fehlt]; dShow(JSON.stringify(A)); out.altText = $('dSum').textContent;
+      const P0 = JSON.stringify(presets[names[5]]), K = { app: APP_ID, fmt: 1, favs: [names[5]], rezepte: { mixe: [null, 7, { n: names[5], a: 'x', b: 'y', f: 'a' }, { n: 'Mix · kaputt', a: 'x', b: 'y', f: 'plus', basis: { a: 1 } }, { n: 'Mix · kreis', a: 'Mix · kreis', b: names[1], f: 'plus', basis: { a: 'Mix · kreis', b: names[1], f: 'plus' } }],
+        linsen: [{ n: 'Eigen · Peak · Strahlen + X', base: 'Eigen · Peak · Strahlen', lens: 'gibt es nicht', seed: [1, 2, 3, 4] }, { n: 'x', base: 5 }], baukasten: [{ n: 'Bau · x', bk: { form: 'nichts', seed: [0, 0, 0, 0] } }, { n: 'Bau · y', bk: { form: 'nebel', farbe: 'tiefe', licht: 'puls', seed: ['a'] } }, 'Quatsch'] } };
+      const k = dMerge(K, true); out.kaputt = [k.favs, k.fehlt, favs.has(names[5]), JSON.stringify(presets[names[5]]) === P0, Object.keys(presets).some(n => /kaputt|kreis/.test(n))]; favs.delete(names[5]);
+      // gleicher Name, anderes Rezept: das hiesige bleibt, das neue bekommt einen eigenen Namen
+      const B = JSON.parse(sicherung); B.rezepte.baukasten[0].bk.seed = [0.9, 0.8, 0.7, 0.6]; const n0 = __bild(namen[3]), b = dMerge(B, true); out.doppelt = [b.favs, __bild(namen[3]) === n0, favs.has(namen[3] + ' 2') && presets[namen[3] + ' 2'].bk.seed.join() === '0.9,0.8,0.7,0.6'];
+      out.fehler = LOG.filter(x => x.k === 'x').map(x => x.x); return out; }, r);
+    check('Sichern/Laden (Build 131): eine Sicherung bringt gesternte Mixe (samt Grundlage), Linsen-Varianten und Baukasten-Visuals auf ein leeres Gerät, gleich wie vorher und gespeichert, Ausgeblendetes auch; die Vorschau zählt nur (nichts verändert), nochmal laden ist nichts Neues',
+      l.vorschau === 4 && l.unveraendert && /4 neue Sterne/.test(l.text) && l.neu === 4 && l.fehlt === 0 && l.weg && l.bild.every((b, i) => b && b === r.bild[i]) && l.fav.every(Boolean) && l.grundOhneStern && l.gespeichert.join() === '2,1,1,true' && l.nochmal === 0, JSON.stringify(Object.assign({}, l, { bild: l.bild.map((b, i) => b === r.bild[i]) })));
+    check('Sichern/Laden: Sicherung ohne Rezepte (vor Build 131) sagt, welche Sterne fehlen; beschädigte Rezepte stören nicht und überschreiben nichts; gleicher Name mit anderem Rezept bekommt einen eigenen Namen',
+      l.alt.join() === '1,1' && /Ein Stern geht nicht mit/.test(l.altText) && l.kaputt[0] === 1 && l.kaputt[1] === 4 && l.kaputt[2] && l.kaputt[3] && !l.kaputt[4] && l.doppelt.join() === '1,true,true', JSON.stringify({ alt: l.alt, altText: l.altText, kaputt: l.kaputt, doppelt: l.doppelt }));
+    check('Rezepte: keine Fehler im Protokoll, keine Seitenfehler', !l.fehler.length && !errs.length && !g2.errs.length, l.fehler.concat(errs, g2.errs).join(' | '));
+    await g2.close();
   },
   async dock() {
     // Build 128 (Emmo: Entwurf A „Glas-Dock“, Gesten 1-4, „nie wieder zeigen“). Mit Attrappen, misst Lage der Knöpfe und spielt Gesten mit Zeiger-Ereignissen nach.
@@ -914,7 +1004,7 @@ const SZ = {
       // Halten = Freeze wie bisher
       ptr('pointerdown', 1, 300, 300); await w(520); out.halten = frozen === true; ptr('pointerup', 1, 300, 300); out.loslassen = frozen === false;
       // Mix auf einem eigenen Visual: Hinweis, das Bild bleibt
-      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === true && presets[curName] && presets[curName].lens && presets[curName].lens.base === E && /Variante/.test(toastTxt());   // Build 129
+      const E = [...EIGEN][0]; loadByName(E, 0); const ok = await mixOrig(); out.eigenMix = ok === true && presets[curName] && ((presets[curName].lens && presets[curName].lens.base === E) || (presets[curName].bk && /^Bau · /.test(curName))) && /Variante|Neu gebaut/.test(toastTxt());   // Build 129/130
       out.fehler = LOG.filter(l => l.k === 'x').map(l => l.x);
       return out;
     });
@@ -986,6 +1076,33 @@ const SZ = {
       console.log('       (Info) Linsen (echte Kopie, 128×72): ' + JSON.stringify(L));
       check('Variante + Linse (Build 129): alle 13 eigenen Visuals mit allen 8 Linsen bauen, übersetzen und verlinken (kein GL-Fehler); höchstens jede zehnte Linse macht das Bild deutlich dunkler oder ändert es kaum, und die Prüfung beim Drücken lässt so eine nicht durch (Phrasen-Mandala, viermal)',
         !L.keinViz && L.n === 104 && !L.nichtGebaut.length && !L.linkFehler.length && L.dunkel.length + L.gleich.filter(x => !/dunkel/.test(x)).length <= 10 && L.schutzOk && L.logFehler === 0, JSON.stringify(L)); }
+    { const B = await page.evaluate(async () => {   // Build 130: Baukasten. Die fünf zerlegten Visuals zeichnen wie die alten Shader (test/eigene-alt.json), alle Bausteine übersetzen
+        const alt = await (await fetch('test/eigene-alt.json')).json(), seed = [0.21, 0.67, 0.43, 0.88], v = BK.seedVec(seed), out = { vergleich: {}, linkFehler: [], n: 0 };
+        const prng = s0 => { let a = s0 >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+        const mkViz = () => { const r0 = Math.random; Math.random = prng(12345); const c = document.createElement('canvas'); c.width = 128; c.height = 72;
+          const V = BC.createVisualizer(ctx, c, { width: 128, height: 72, pixelRatio: 1, textureRatio: 1 }); Math.random = r0; return V; };
+        const read = V => { const gl = V.renderer.gl, u = new Uint8Array(128 * 72 * 4); gl.readPixels(0, 0, 128, 72, gl.RGBA, gl.UNSIGNED_BYTE, u); return u; };
+        const lose = V => { try { V.renderer.gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e) {} };
+        for (const n in alt) {
+          const o = alt[n], A = mkViz(), N = mkViz();
+          A.loadPreset({ baseVals: o.baseVals, init_eqs_str: o.init, frame_eqs_str: o.frame, pixel_eqs_str: '', warp: o.warp, comp: o.comp.split('rand_preset').join(v), shapes: BK.none(4), waves: BK.noWave(4) }, 0);
+          N.loadPreset(BK.visual(Object.assign({}, presets[n].bk, { seed })), 0);
+          for (let i = 0; i < 30; i++) { A.render({ elapsedTime: 1 / 30 }); N.render({ elapsedTime: 1 / 30 }); }
+          const a = read(A), b = read(N); let mx = 0, sum = 0, hell = 0;
+          for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(a[i + k] - b[i + k]); if (d > mx) mx = d; sum += d; hell += a[i + k]; }
+          out.vergleich[n.replace(/^Eigen · /, '')] = { max: mx, mittel: +(sum / (128 * 72 * 3)).toFixed(3), hell: +(hell / (128 * 72 * 3)).toFixed(1) };
+          lose(A); lose(N);
+        }
+        const V = mixViz(), gl = V.renderer.gl, link = () => [V.renderer.warpShader, V.renderer.compShader].every(sh => sh && sh.shaderProgram && gl.getProgramParameter(sh.shaderProgram, gl.LINK_STATUS));
+        const tryR = r => { V.loadPreset(BK.visual(Object.assign({ seed }, r)), 0); V.render({ elapsedTime: 1 / 30 }); out.n++; if (!link() || gl.getError()) out.linkFehler.push(JSON.stringify(r)); };
+        for (const f in BK.FORM) for (const c in BK.FARBE) tryR({ form: f, farbe: c, raum: 'normal', licht: 'puls' });
+        for (const r in BK.RAUM) if (r !== 'normal') tryR({ form: 'nebel', farbe: 'prisma', raum: r, licht: 'funkeln' });
+        for (const l in BK.LICHT) if (l !== 'puls') tryR({ form: 'strahlen', farbe: 'saeure', raum: 'Wirbel', licht: l });
+        return out; });
+      console.log('       (Info) Baukasten alt gegen neu (128×72, 30 Bilder, gleiche Variante): ' + JSON.stringify(B.vergleich) + ' · Bausteine übersetzt: ' + B.n);
+      const V5 = Object.values(B.vergleich);
+      check('Baukasten (Build 130): die fünf zerlegten Visuals zeichnen wie die alten Shader (höchstens 3 von 255 Unterschied an einem Punkt, im Mittel unter 0,3; die Bilder sind nicht schwarz)', V5.length === 5 && V5.every(x => x.max <= 3 && x.mittel < 0.3) && V5.filter(x => x.hell > 2).length >= 4, JSON.stringify(B.vergleich));
+      check('Baukasten: jede Form mit jeder Farbe, jeder Raum und jedes Licht übersetzt und verlinkt (37 Rezepte, kein GL-Fehler)', B.n === 37 && !B.linkFehler.length, JSON.stringify(B.linkFehler)); }
     await close();
   },
   async manifest() {

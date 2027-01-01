@@ -96,6 +96,25 @@ gibt es die Gruppe „Schaltzentrale“ mit sieben Reglern Kick, Acid, Raum, Pad
 Protokoll-Minutenzeile „Schaltzentrale“: Raum, Pads-Helligkeit, Acid-Verzerrung, Hats-Körnung, Bit-Salat, Einsätze, Seiten-Funken, Drops, alle Regler.
 Nicht am Handy geprüft: wie die Ebenen auf dem iPhone aussehen und was der Ausgabe-Durchgang dort kostet. Siehe `ANWEISUNG-NAECHSTER-CHAT.md`.
 
+## Build 131: Sterne gehen nicht mehr verloren (Reparaturen)
+
+Emmo: „prüf mal ob alles aktuell ist oder musst du was nachbessern“. Bei der Durchsicht gefunden und am Stand von Build 129 (online) und 130 nachgestellt:
+- **Mix mit Stern war nach dem Neustart weg.** Läuft gerade ein Auto-Mix und man drückt „Mix“ (Formen dazu) und gibt dem Ergebnis einen Stern, stand im Rezept nur der Name der Grundlage. Der Auto-Mix selbst hat aber meist keinen Stern und war nach dem Neustart nicht mehr da: der Mix ließ sich nicht bauen, der Stern wurde entfernt (Protokoll „ohne Eltern (entfernt)“). Jetzt steht das Rezept der Grundlage mit drin (`basis: { a, b, f }` in `nmd:mixe`, `mixKeep`, `mixFromRecipe`).
+  **Rettung:** Liegt ein solches altes Rezept noch im Speicher, werden die Eltern der Grundlage aus dem Namen gesucht (Kurznamen, 311 von 367 sind eindeutig), der Mix neu gebaut und der Stern zurückgegeben. Die Formen der Grundlage können dabei abweichen, das steht nirgends. Protokoll: „Verlorene Mixe mit Stern (Build 129/130): n gerettet“.
+- **„Nie wieder zeigen“ galt nicht bei Stern.** Bei Mixen, Linsen-Varianten und Baukasten-Visuals kam die Meldung „kommt nicht wieder“, mit Stern kamen sie aber über den Favoriten-Topf zurück. Jetzt gehen sie wie jedes andere Visual auf die Liste „Ausgeblendet“ (gespeichert, „Rückgängig“, zurückholen unter „Mehr“). Ohne Stern bleibt es wie bisher (nur für die Sitzung).
+- **Sichern/Laden nahm sie nicht mit.** In der Sicherung standen nur die Namen, auf dem anderen Gerät (oder im Icon statt Safari) gab es die Mixe nicht, ihre Sterne fielen still weg. Jetzt wandern die Rezepte mit (`rezepte: { mixe, linsen, baukasten }`, `rezeptPack`/`rezeptMerge` in `js/10b`). Gleicher Name mit anderem Rezept bekommt einen eigenen Namen, vorhandene Sterne bleiben. Kann etwas nicht mit (z. B. Mix aus einer älteren Sicherung), sagt die Vorschau es: „Ein Stern geht nicht mit …“. Das Dateiformat bleibt gleich, Acid überliest den neuen Teil.
+- **GitHub-Prüfung:** `actions/checkout` und `actions/setup-node` von v4 auf v7 (v4 läuft auf Node 20, das GitHub abgeschafft hat; es gab nur eine Warnung).
+- Tests: neues Szenario `rezepte` (Neustart, Rettung, nie wieder, Sicherung auf leerem Gerät, beschädigte Rezepte); am alten Stand fällt es durch. Nicht geprüft: echtes iPhone, und ob bei Emmo noch etwas zu retten ist.
+
+## Build 130: Baukasten, Teil 1 (Geschwister)
+
+Emmo: „die Bausteine klingen mega, da würde ich die meiste Arbeit reinstecken, dass da richtig was geht“.
+- Neue Datei **`baukasten.js`** (vor `eigene-visuals.js` geladen, `window.BK`): eigene Visuals bestehen aus vier Bausteinen, die alle zueinander passen. **Form** (was gezeichnet wird: Strahlen, Tunnel, Nebel, Welle, Muster), **Farbe** (Pastell, Tiefe, Dunst, Säure, Prisma), **Raum** (normal oder eine der 8 Linsen aus Build 129) und **Licht** (Funkeln, Aufbau, Vignette, Puls, Puls sanft). Die Schnittstelle: `bkForm(p0, sh, out I1, out I2, out H, out X)` (Hauptlicht, Akzent, Farbton, Maske), `bkFarbe(p0, I1, I2, H, X)` (Prisma ruft die Form zweimal versetzt auf), `bkLicht(c, p0, X)`. Rezept `{ form, farbe, raum, licht, seed }`, `BK.visual(rezept)` baut das Preset (`p.bk`). Der gemeinsame Kopf (HEAD) und die Linsen stehen jetzt nur noch hier.
+- **Strahlen, Sog-Tunnel, Rumble-Nebel, 303-Welle und Säure-Kaleidoskop** entstehen aus Rezepten. Der Code jedes Bausteins ist aus dem Original übernommen. Gemessen (echte Butterchurn-Kopie, zwei Visualizer nebeneinander, gleiche Variante, 30 Bilder): **an keinem Punkt ein Unterschied** zu den alten Shadern (`test/eigene-alt.json`). Sterne und Namen bleiben.
+- **Mix auf einem Baukasten-Visual = Geschwister**: 1 oder 2 Bausteine werden getauscht (Farbe 35 %, Raum 30 %, Licht 20 %, Form 15 %), dazu eine neue Variante. Geprüft gegen das laufende Visual (nicht dunkler 50 %, nicht toter, sichtbar anders), bis 6 Versuche, sonst nur neue Variante. Name „Bau · Form · Farbe · Raum · Licht“, Stern = Rezept (`nmd:baukasten`). Die anderen acht eigenen Visuals bekommen beim Mix weiter Variante + Linse.
+- Möglich sind jetzt 5 × 5 × 9 × 5 = 1125 Kombinationen. Geprüft: jede Form mit jeder Farbe, jeder Raum, jedes Licht (37 Rezepte) übersetzt und verlinkt. Nicht geprüft: wie die Kombinationen auf dem iPhone aussehen und wirken.
+- Nächste Schritte: die acht übrigen Visuals (mit Spur im Warp und q-Werten) zerlegen (Build 132), danach der Generator (ganz neue Visuals aus Zufallsrezepten, Build 133).
+
 ## Build 129: Mix-Knopf bringt Formen dazu, tote Mixe fallen durch, eigene Visuals bekommen Variante + Linse
 
 Emmo nach Build 128: „ab und zu sind die Kombinationen der Visuals einfach tot, es überlagert sich schlecht … anders als ich erwartet hatte“ → Punkte 1 und 2:
@@ -235,7 +254,7 @@ Der Knopf **Mix** (neben dem Stern) kreuzt zwei Favoriten zu einem Bild, das es 
 Braucht B's Look q-Werte aus B's Formeln, laufen B's Formeln mit, und die q-Werte werden nach A's Formeln zurückgeschrieben. Lesen A und B dasselbe q, wird das Paar nicht gebaut.
 Jeder Mix wird vorher unsichtbar geprüft (zweiter, kleiner Visualizer 128×72, 40 Bilder): nicht schwarz/trüb, nicht weiß, bewegt sich, keine Fehler. Sonst nächstes Paar (höchstens 8).
 **Stern auf einem Mix = behalten:** gespeichert wird nur das Rezept (`nmd:mixe`: Namen der Eltern, Formen-Seite), beim Start wird der Mix neu gebaut und läuft dann wie jeder Favorit
-in der automatischen Auswahl mit. Ohne Stern ist er nach dem Neuladen weg. Weniger als 2 Favoriten: Eltern zufällig. Mixe gehen (noch) nicht in „Sichern/Laden“ mit.
+in der automatischen Auswahl mit. Ohne Stern ist er nach dem Neuladen weg. Weniger als 2 Favoriten: Eltern zufällig. Mixe mit Stern gehen ab Build 131 in „Sichern/Laden“ mit.
 Protokoll: „Mix: … Bewegung „A“, Look „B“ … geprüft (Helligkeit, Bewegung)“ bzw. „Mix verworfen (Grund)“. Test: Szenario `mix`.
 
 **Auto-Mix (ab Build 118):** Ein geprüfter Mix liegt immer schon bereit: 3,5 s nach jedem Bildwechsel (Überblenden ist dann durch) wird im Hintergrund
@@ -310,7 +329,7 @@ Läuft bei jedem Push als GitHub-Aktion (`.github/workflows/pruefen.yml`). Von H
   `PLAYWRIGHT_MODULE=… CHROMIUM_PATH=… node test/browser.js [Szenario,...]`: alle Acid-Prüfungen (Start, Bedienung, Shader, Scan, Offline,
   Notaus, Hänger-Wächter, Lastbremse …) und neu `klangrollen` (künstliche Tracks aus `test/gen-track.js`: Kick durchgehend, Kick-Lücke,
   neue 303, voll gegen halb laut), `klangrollenLive`, `echtbutterchurn` (mit der echten Kopie statt Attrappe) und ab Build 102
-  `startsperre`, `speicher`, `notfall` (Partitur: erst analysieren, dann spielen; Speicher und Aufräumen; Analyse scheitert), `schaltzentrale`, `stereoLive`.
+  `startsperre`, `speicher`, `notfall` (Partitur: erst analysieren, dann spielen; Speicher und Aufräumen; Analyse scheitert), `stereoLive`, ab Build 131 `rezepte` (Mixe und Varianten mit Stern: Neustart, ausblenden, Sichern/Laden).
 - `node test/butterchurn-regression.js`: alle 367 Presets mit dem Original und mit der Kopie zeichnen und die Pixel vergleichen (dauert etwa 8 Minuten).
 
 Geprüft wird in einer Sandbox mit Software-Grafik. Ob es auf dem Handy flüssig läuft (60 fps auf dem iPhone 15 Pro), zeigt nur ein echter Lauf:

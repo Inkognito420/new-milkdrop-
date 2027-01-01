@@ -1,4 +1,5 @@
-// Emmos eigene Visuals als echte Butterchurn-Presets: die sieben früheren eigenen Shader (Build 126) und fünf neue (Build 127).
+// Emmos eigene Visuals als echte Butterchurn-Presets: die sieben früheren eigenen Shader (Build 126) und sechs neue (Build 127).
+// Build 130: Strahlen, Sog-Tunnel, Rumble-Nebel, 303-Welle und Säure-Kaleidoskop bestehen aus Bausteinen (baukasten.js, Rezept in p.bk).
 // Bis Build 125 liefen sie als „eigene Shader“ auf einer zweiten Zeichenfläche in halber Auflösung (acid-shader.js, js/03).
 // Jetzt stehen sie in der normalen Preset-Liste: wischen, Stern, mixen, Lastbremse, Bild-Wächter wie bei jedem anderen Preset.
 // Die Namen sind dieselben wie vorher („Eigen · …“), damit gesetzte Sterne bleiben.
@@ -15,58 +16,14 @@
 //   Rauschen → sampler_noise_lq (256×256, wie das eigene Zufallsbild vorher)
 // Echo-Ring: die Spur läuft jetzt im Warp-Durchgang von Butterchurn (Rückkopplung wie in Milkdrop), das Leuchten im Comp mit den Blur-Bildern.
 (function () {
-  const none = n => Array.from({ length: n }, () => ({ baseVals: { enabled: 0 }, init_eqs_str: '', frame_eqs_str: '' }));
-  const noWave = n => Array.from({ length: n }, () => ({ baseVals: { enabled: 0 }, init_eqs_str: '', frame_eqs_str: '', point_eqs_str: '' }));
-  // Keine eingebauten Milkdrop-Teile: keine Welle, keine Ränder, keine Bewegungsvektoren, kein Zoom/Drehen im Gitter (das machen die Shader selbst)
-  const BASE = { rating: 5, gammaadj: 1, decay: 1, zoom: 1, rot: 0, warp: 0, wrap: 0, echo_zoom: 1, echo_alpha: 0, wave_a: 0, ob_size: 0, ob_a: 0, ib_size: 0, ib_a: 0,
-    mv_a: 0, darken_center: 0, brighten: 0, darken: 0, solarize: 0, invert: 0 };
-  // Gemeinsamer Kopf (steht vor shader_body, Butterchurn setzt ihn vor main): Namen der alten Werte und die Hilfsfunktionen
-  const HEAD = `
-#define u_time time
-#define u_res texsize.xy
-#define u_bass clamp(kick_env, 0.0, 1.0)
-#define u_mid clamp(acid_env, 0.0, 1.0)
-#define u_treb clamp(hats_env, 0.0, 1.0)
-#define u_beat clamp(kick_hit, 0.0, 1.0)
-#define u_bar exp(-ak_bar * 960.0 / max(ak_bpm, 60.0))
-#define u_build clamp(ak_build_strength, 0.0, 1.0)
-#define u_hue fract(rand_preset.x + time * 0.003)
-#define u_flash 1.0
-#define u_v rand_preset
-#define u_w fract(rand_preset.yzwx * 7.13 + 0.37)
-vec3 eiHsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return v * mix(vec3(1.0), k, s); }
-float eiHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float eiNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return textureLod(sampler_noise_lq, (i + f + 0.5) / 256.0, 0.0).r; }
-vec2 eiUvc() { return (gl_FragCoord.xy - 0.5 * u_res) / u_res.y; }
-float eiHash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-`;
-  const BLACK_WARP = 'shader_body { ret = vec3(0.0); }';   // Bild entsteht ganz im Comp: der Warp-Durchgang schreibt nur Schwarz (billig)
-  const mk = (comp, warp, eq) => ({ baseVals: Object.assign({}, BASE), init_eqs_str: eq ? eq.init : '', frame_eqs_str: eq ? eq.frame : '', pixel_eqs_str: '', shapes: none(4), waves: noWave(4),
-    warp: warp || BLACK_WARP, comp });
+  // Build 130: Kopf (HEAD), Grundwerte und mk() kommen aus baukasten.js (window.BK), Text unverändert
+  const BK = window.BK, HEAD = BK.HEAD, mk = BK.mk;
   const V = {};
 
   /* ---------- PEAK TIME: groß, hell, Stadion ---------- */
 
   // 1) Strahlen: Lichtstrahlen aus der Mitte, Ring bei jedem Kick, Aufleuchten auf der Takt-Eins
-  V['Eigen · Peak · Strahlen'] = mk(HEAD + `
-shader_body {
-  vec2 p = eiUvc() - (u_v.zw - 0.5) * 0.35;
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float wob = sin(r * 4.0 - u_time * 1.2) * (0.8 + u_mid);
-  float rays = 0.5 + 0.5 * sin(a * floor(8.0 + 16.0 * u_v.x) + u_time * 0.5 + wob + (u_v.y - 0.5) * 8.0 * r);
-  rays = pow(rays, 2.0 + 5.0 * (1.0 - u_bass));
-  float fade = exp(-r * 1.6);
-  float rRing = 1.1 * (1.0 - u_beat);
-  float ring = exp(-abs(r - rRing) * 14.0) * u_beat;
-  float core = 0.05 / (r + 0.05) * (0.5 + 0.8 * u_bass);
-  float h = u_hue + 0.08 * r + 0.05 * sin(a * 3.0);
-  vec3 col = eiHsv(h, 0.55, 1.0) * (rays * fade * (0.8 + u_build) + core);
-  col += eiHsv(h + 0.12, 0.35, 1.0) * ring * 1.2;
-  col *= 1.0 + 0.6 * u_bar * u_flash;
-  col += vec3(1.0) * u_treb * 0.08 * fade;
-  ret = col;
-}`);
+  V['Eigen · Peak · Strahlen'] = BK.visual({ form: 'strahlen', farbe: 'pastell', raum: 'normal', licht: 'funkeln' });   // Build 130: aus Bausteinen (baukasten.js), Bild wie vorher (Test „Baukasten alt = neu“)
 
   // 2) Lichtwand: Säulen wie eine LED-Wand, Höhe tanzt mit Kick/303/Hats; jede Vorstellung eine eigene Variante (Build 116)
   //    (12-31 Säulen, 14-47 Segmente, Aufbau von unten / von der Mitte / Bass in der Mitte, Farbspanne, Lücken, Bogen, Muster in den Kästchen)
@@ -111,98 +68,18 @@ shader_body {
   /* ---------- DRIVING: hypnotisch, Tunnel, Sog (kaum Blitze, Pulsieren) ---------- */
 
   // 3) Sog-Tunnel: endloser Tunnel mit Gitter, pulsiert leise mit dem Kick
-  V['Eigen · Driving · Sog-Tunnel'] = mk(HEAD + `
-shader_body {
-  vec2 p = eiUvc();
-  p += 0.03 * vec2(sin(u_time * 0.3), cos(u_time * 0.23));
-  float r = length(p) + 0.0001;
-  float a = atan(p.y, p.x) / 6.2831853;
-  float z = 0.35 / r + u_time * (0.35 + 0.45 * u_v.y);
-  float w = a * floor(6.0 + 10.0 * u_v.x) + 0.3 * sin(z * 0.7) + (u_v.z - 0.5) * 0.6 / r;
-  float gz = abs(fract(z) - 0.5);
-  float gw = abs(fract(w) - 0.5);
-  float line = smoothstep(0.06, 0.0, gz) + smoothstep(0.04, 0.0, gw) * 0.6;
-  float fog = smoothstep(0.0, 0.5, r);
-  float pulse = 0.65 + 0.35 * u_beat + 0.2 * u_bass;
-  float h = u_hue + 0.04 * sin(z * 0.5);
-  vec3 c = eiHsv(h, 0.65, 1.0) * line * fog * pulse;
-  c += eiHsv(h + 0.3 + 0.4 * u_v.w, 0.5, 0.25) * (1.0 - fog) * 0.6;
-  c += vec3(0.04, 0.04, 0.06);
-  c *= 0.85 + 0.4 * u_build;
-  ret = c;
-}`);
+  V['Eigen · Driving · Sog-Tunnel'] = BK.visual({ form: 'tunnel', farbe: 'tiefe', raum: 'normal', licht: 'aufbau' });   // Build 130: aus Bausteinen (baukasten.js), Bild wie vorher (Test „Baukasten alt = neu“)
 
   // 4) Rumble-Nebel: dunkler, langsamer Nebel, der mit dem Rumpeln atmet
-  V['Eigen · Driving · Rumble-Nebel'] = mk(HEAD + `
-float eiFbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * eiNoise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
-shader_body {
-  vec2 p = eiUvc() * (1.5 + 1.5 * u_v.x);
-  float t = u_time * (0.05 + 0.07 * u_v.z);
-  vec2 q = vec2(eiFbm(p + t), eiFbm(p + vec2(5.2, 1.3) - t));
-  float f = eiFbm(p + 2.0 * q + vec2(0.0, t * 2.0) + 0.6 * u_bass);
-  float dens = smoothstep(0.25, 0.9, f);
-  float h = u_hue + 0.1 * q.x;
-  vec3 c = eiHsv(h, 0.6, 1.0) * dens * (0.35 + 0.55 * u_bass + 0.2 * u_beat);
-  c += eiHsv(h + 0.2 + 0.6 * u_v.y, 0.5, 1.0) * pow(dens, 3.0) * 0.4 * u_mid;
-  float vig = 1.0 - 0.9 * dot(eiUvc(), eiUvc());
-  c *= clamp(vig, 0.0, 1.0);
-  c *= 0.9 + 0.5 * u_build;
-  ret = c;
-}`);
+  V['Eigen · Driving · Rumble-Nebel'] = BK.visual({ form: 'nebel', farbe: 'nebel', raum: 'normal', licht: 'vignette' });   // Build 130: aus Bausteinen (baukasten.js), Bild wie vorher (Test „Baukasten alt = neu“)
 
   /* ---------- ACID: giftig, quietschend, verdreht (Farbe springt mit der 303) ---------- */
 
   // 5) 303-Welle: verdrehtes Plasma, die 303 verbiegt das Bild und dreht die Farbe
-  V['Eigen · Acid · 303-Welle'] = mk(HEAD + `
-shader_body {
-  vec2 p = eiUvc() * (2.0 + 2.0 * u_v.x);
-  float k = 0.5 + 1.3 * u_mid;
-  float fq = 1.0 + 0.8 * u_v.y;
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    p += k * vec2(sin(p.y * fq + u_time * 0.7 + fi), cos(p.x * fq - u_time * 0.6 + fi * 1.7)) * 0.55;
-  }
-  float v = sin(p.x * 2.0) + sin(p.y * 2.0) + sin((p.x + p.y) * 1.5);
-  float band = 0.5 + 0.5 * sin(v * (2.0 + 3.0 * u_v.z) + u_time);
-  float edge = smoothstep(0.35, 0.0, abs(band - 0.5));
-  float h = u_hue + v * 0.12 + u_mid * 0.35;
-  vec3 c = eiHsv(h, 1.0, 1.0) * (0.25 + 0.75 * band);
-  c += eiHsv(h + 0.2 + 0.3 * u_v.w, 1.0, 1.0) * edge * (0.5 + 0.8 * u_beat);
-  c *= 1.0 + 0.35 * u_bar * u_flash;
-  c *= 0.85 + 0.5 * u_build;
-  ret = c;
-}`);
+  V['Eigen · Acid · 303-Welle'] = BK.visual({ form: 'welle', farbe: 'saeure', raum: 'normal', licht: 'puls' });   // Build 130: aus Bausteinen (baukasten.js), Bild wie vorher (Test „Baukasten alt = neu“)
 
   // 6) Säure-Kaleidoskop: gespiegelte Segmente, Farbsäume (RGB leicht versetzt)
-  V['Eigen · Acid · Säure-Kaleidoskop'] = mk(HEAD + `
-float eiPat(vec2 p, float t) {
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float seg = 6.2831853 / floor(4.0 + 8.0 * u_v.x);
-  a = abs(mod(a, seg) - 0.5 * seg);
-  vec2 q = r * vec2(cos(a), sin(a));
-  float sc = 0.7 + 0.6 * u_v.y;
-  float v = sin(q.x * 9.0 * sc + t) + sin(q.y * 11.0 * sc - t * 1.3) + sin(r * 14.0 * sc - t * 2.0);
-  return 0.5 + 0.5 * sin(v * 2.0 + u_mid * 4.0);
-}
-shader_body {
-  vec2 p = eiUvc();
-  float dr = u_v.z < 0.5 ? -0.15 : 0.15;
-  float s = sin(u_time * dr), c0 = cos(u_time * dr);
-  p = mat2(c0, -s, s, c0) * p;
-  p *= 1.0 + 0.25 * u_beat - 0.1 * u_build;
-  float off = 0.01 + 0.03 * u_treb + 0.02 * u_beat;
-  float t = u_time * 0.8;
-  float vr = eiPat(p + vec2(off, 0.0), t);
-  float vg = eiPat(p, t);
-  float vb = eiPat(p - vec2(off, 0.0), t);
-  vec3 base = eiHsv(u_hue + 0.1 * length(p), 0.9, 1.0);
-  vec3 col = vec3(vr, vg, vb) * base;
-  col += base.zxy * pow(vg, 6.0) * 0.6;
-  col *= 1.0 + 0.35 * u_bar * u_flash;
-  col *= 0.85 + 0.4 * u_build;
-  ret = col;
-}`);
+  V['Eigen · Acid · Säure-Kaleidoskop'] = BK.visual({ form: 'muster', farbe: 'prisma', raum: 'normal', licht: 'sanft' });   // Build 130: aus Bausteinen (baukasten.js), Bild wie vorher (Test „Baukasten alt = neu“)
 
   /* ---------- MILKDROP-PRINZIP: Nachzieh-Spur + Leuchten ---------- */
 

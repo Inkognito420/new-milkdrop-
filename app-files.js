@@ -12,6 +12,7 @@ self.AM_FILES = [
   "adaptive-preset-blender.js",
   "acid-presets.js",
   "acid-profile.js",
+  "baukasten.js",
   "eigene-visuals.js",
   "js/analyse.js",
   "js/01-grundlagen.js",
