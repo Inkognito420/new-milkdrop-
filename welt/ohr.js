@@ -3,7 +3,7 @@
 // 30 Mal pro Sekunde das ganze Klangbild in 32 Bändern, dazu Takt, Abschnitte, Drops, jeden Kick und jeden Hat-Schlag mit Zeit und Stärke.
 // Beim Abspielen wird nur noch nachgeschlagen. Das Bild kennt also auch die Zukunft, und das Handy rechnet beim Spielen keinen Ton mehr.
 const OHR = (() => {
-  const V = 4;                                            // Fassung der Mitschrift: steigt, wenn sich etwas ändert (alte Einträge werden dann neu gehört)
+  const V = 5;                                            // Fassung der Mitschrift: steigt, wenn sich etwas ändert (alte Einträge werden dann neu gehört)
   const FPS = 60, CH = 16, BANDS = 32, SP = 2;            // Werte pro Bild, Bänder, Klangbild jedes 2. Bild
   const KANAL = { kick: 0, kickHit: 1, acid: 2, acidCut: 3, acidReso: 4, acidSq: 5, hats: 6, hatsHit: 7, hatsD: 8, pads: 9, padsP: 10, neu: 11, pan: 12, breite: 13, pegel: 14, seite: 15 };
   const VERSATZ = 0.03;                                   // das Analyse-Fenster hört Anschläge ca. 30 ms zu spät: beim Aufschreiben vorziehen
@@ -39,15 +39,16 @@ const OHR = (() => {
   async function rasterNachziehen(buf, A, noch) {
     const sr = buf.sampleRate, hop = Math.round(sr * 0.0025), n = Math.floor(buf.length / hop), L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, hopS = hop / sr;
     const bq = (hochpass, f) => { const w = 2 * Math.PI * f / sr, c = Math.cos(w), al = Math.sin(w) / 1.414, a0 = 1 + al, k = hochpass ? (1 + c) / 2 : (1 - c) / 2; return [k / a0, (hochpass ? -2 : 2) * k / a0, k / a0, -2 * c / a0, (1 - al) / a0]; };
-    const [a0, a1, a2, a3, a4] = bq(true, 150), [b0, b1, b2, b3, b4] = bq(false, 600), e = new Float32Array(n);
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+    const [a0, a1, a2, a3, a4] = bq(true, 150), [b0, b1, b2, b3, b4] = bq(false, 600), [c0, c1, c2, c3, c4] = bq(false, 110), e = new Float32Array(n), tief = new Float32Array(n);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0;
     for (let i = 0; i < n; i++) {
-      let s = 0; for (let j = i * hop, z = j + hop; j < z; j++) { const x = 0.5 * (L[j] + R[j]), y = a0 * x + a1 * x1 + a2 * x2 - a3 * y1 - a4 * y2, o = b0 * y + b1 * y1 + b2 * y2 - b3 * z1 - b4 * z2; x2 = x1; x1 = x; y2 = y1; y1 = y; z2 = z1; z1 = o; s += o * o; }
-      e[i] = Math.sqrt(s / hop); if ((i & 1023) === 0) { if (!noch()) return; await scanYield(); }
+      let s = 0, q = 0; for (let j = i * hop, z = j + hop; j < z; j++) { const x = 0.5 * (L[j] + R[j]), u = c0 * x + c1 * x1 + c2 * x2 - c3 * u1 - c4 * u2, v = c0 * u + c1 * u1 + c2 * u2 - c3 * v1 - c4 * v2; u2 = u1; u1 = u; v2 = v1; v1 = v; q += v * v;
+        const y = a0 * x + a1 * x1 + a2 * x2 - a3 * y1 - a4 * y2, o = b0 * y + b1 * y1 + b2 * y2 - b3 * z1 - b4 * z2; x2 = x1; x1 = x; y2 = y1; y1 = y; z2 = z1; z1 = o; s += o * o; }
+      e[i] = Math.sqrt(s / hop); tief[i] = Math.sqrt(q / hop); if ((i & 1023) === 0) { if (!noch()) return; await scanYield(); }
     }
     const ref = Float32Array.from(e).sort()[Math.floor(n * 0.95)] || 1e-6, eps = 0.05 * ref, d = new Float32Array(n);
     for (let i = 4; i < n; i++) { const v = Math.log((e[i] + eps) / (0.25 * (e[i - 1] + e[i - 2] + e[i - 3] + e[i - 4]) + eps)); d[i] = v > 0 ? v * Math.min(1, e[i] / ref) : 0; }
-    rec.anschlag = { d, hopS };
+    rec.anschlag = { d, hopS, tief };
     const B = 96, suche = (i0, i1, mitte, weit) => {
       const p = new Float32Array(B), g = new Float32Array(B);
       for (let i = i0; i < i1; i++) { if (!d[i]) continue; const x = ((i + 0.5) * hopS - A.beat0) / A.beatS; p[Math.floor((x - Math.floor(x)) * B) % B] += d[i]; }
@@ -70,16 +71,19 @@ const OHR = (() => {
     while (A.beat0 < 0) { A.beat0 += A.beatS; A.barPhase = ((A.barPhase || 0) + 3) % 4; }
     rea('Raster nachgezogen: ' + Math.round((A.beat0 - alt) * 1000) + ' ms, Anschlag ' + G.h.toFixed(1) + '-fach über dem Mittel' + (b ? ', Tempo ' + (60 / A.beatS).toFixed(3) + ' BPM' : ''));
   }
-  // Jeder Schlag einzeln: Kommt dort ein Anschlag (150 bis 600 Hz) und steht direkt danach Druck im Bass (40 bis 120 Hz)? Dann ist es ein Kick.
+  // Jeder Schlag einzeln: Kommt dort ein Anschlag (150 bis 600 Hz) und liegt direkt danach der volle Tiefbass darunter (unter 110 Hz, höchstens 12 dB leiser als bei
+  // den üblichen Kicks des Tracks)? Dann ist es ein Kick. Ohne die Bass-Probe zündete bei KI/KI „Don't Stop“ ein Stimm-Schnipsel den Drop zwei Schläge zu früh.
   // Die Klangrollen verpassen bei rollendem Bass einzelne Kicks (Test-Track: jeder dritte), am Raster gemessen nicht.
   function kicksAmRaster(A, r) {
-    const a = r.anschlag; if (!a) return null; const { d, hopS } = a, K = [], n = Math.floor((d.length * hopS - A.beat0) / A.beatS), an = new Float32Array(Math.max(0, n)), dr = new Float32Array(Math.max(0, n));
+    const a = r.anschlag; if (!a) return null; const { d, hopS, tief } = a, K = [], n = Math.floor((d.length * hopS - A.beat0) / A.beatS), an = new Float32Array(Math.max(0, n)), dr = new Float32Array(Math.max(0, n)), ro = new Float32Array(Math.max(0, n)), fe = Math.round(0.05 / hopS);
     for (let k = 0; k < n; k++) {
       const t = A.beat0 + k * A.beatS; let m = 0; for (let i = Math.max(0, Math.round((t - 0.018) / hopS)); i <= Math.min(d.length - 1, Math.round((t + 0.03) / hopS)); i++) if (d[i] > m) m = d[i];
-      let b = 0; for (let j = 0; j < 5; j++) { const i = Math.round((t + 0.03 + VERSATZ + j * 0.016) * FPS); if (i < r.n) b = Math.max(b, r.d[i * CH]); } an[k] = m; dr[k] = b;
+      let b = 0; for (let i = Math.max(0, Math.round(t / hopS)), z = Math.min(d.length - fe, Math.round((t + 0.5 * A.beatS) / hopS)); i < z; i += 4) { let s = 0; for (let j = 0; j < fe; j++) s += tief[i + j] * tief[i + j]; s = Math.sqrt(s / fe); if (s > b) b = s; }
+      let h = 0; for (let j = 0; j < 5; j++) { const i = Math.round((t + 0.03 + VERSATZ + j * 0.016) * FPS); if (i < r.n) h = Math.max(h, r.d[i * CH]); }   // was die Klangrolle „Kick“ dazu sagt (hält Basslinien im Break heraus)
+      an[k] = m; dr[k] = b; ro[k] = h;
     }
-    if (n < 16) return null; const q = (x, p) => Float32Array.from(x).sort()[Math.floor(x.length * p)] || 1e-6, rA = q(an, 0.7), rD = q(dr, 0.7);
-    for (let k = 0; k < n; k++) if (an[k] > 0.3 * rA && dr[k] > 0.5 * rD) K.push(A.beat0 + k * A.beatS, Math.max(0.55, Math.min(1, 0.45 + 0.35 * an[k] / rA + 0.2 * dr[k] / rD)));
+    if (n < 16) return null; const q = (x, p) => Float32Array.from(x).sort()[Math.floor(x.length * p)] || 1e-6, rA = q(an, 0.7), rD = q(dr, 0.7), rR = q(ro, 0.7);
+    for (let k = 0; k < n; k++) if (an[k] > 0.3 * rA && dr[k] > 0.25 * rD && ro[k] > 0.5 * rR) K.push(A.beat0 + k * A.beatS, Math.max(0.55, Math.min(1, 0.45 + 0.35 * an[k] / rA + 0.2 * dr[k] / rD)));
     return K.length / 2 >= 8 ? K : null;
   }
   const ptOrig = partiturRollen;
