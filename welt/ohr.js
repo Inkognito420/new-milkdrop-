@@ -72,7 +72,7 @@ const OHR = (() => {
     rea('Raster nachgezogen: ' + Math.round((A.beat0 - alt) * 1000) + ' ms, Anschlag ' + G.h.toFixed(1) + '-fach über dem Mittel' + (b ? ', Tempo ' + (60 / A.beatS).toFixed(3) + ' BPM' : ''));
   }
   // Jeder Schlag einzeln: Kommt dort ein Anschlag (150 bis 600 Hz) und liegt direkt danach der volle Tiefbass darunter (unter 110 Hz, höchstens 12 dB leiser als bei
-  // den üblichen Kicks des Tracks)? Dann ist es ein Kick. Ohne die Bass-Probe zündete bei KI/KI „Don't Stop“ ein Stimm-Schnipsel den Drop zwei Schläge zu früh.
+  // den üblichen Kicks des Tracks)? Dann ist es ein Kick. Ohne die Bass-Probe zündete bei einem echten Track ein Stimm-Schnipsel den Drop zwei Schläge zu früh.
   // Die Klangrollen verpassen bei rollendem Bass einzelne Kicks (Test-Track: jeder dritte), am Raster gemessen nicht.
   function kicksAmRaster(A, r) {
     const a = r.anschlag; if (!a) return null; const { d, hopS, tief } = a, K = [], n = Math.floor((d.length * hopS - A.beat0) / A.beatS), an = new Float32Array(Math.max(0, n)), dr = new Float32Array(Math.max(0, n)), ro = new Float32Array(Math.max(0, n)), fe = Math.round(0.05 / hopS);
