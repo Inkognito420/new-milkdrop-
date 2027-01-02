@@ -14,6 +14,11 @@ Acid ist die Version für Auftritte und bleibt unverändert. Hier wird weiterent
 
 Build-Nummern: new-milkdrop- zählt ab **Build 100** (steht im Protokoll), damit es nicht mit Acid verwechselt wird.
 
+## Neue Welt (Testseite)
+
+Im Ordner `welt/` liegt seit dem 02.01.2027 eine eigene Testseite mit neuem Grafik-Motor (WebGPU): eine Welt aus Teilchen, die der Track steuert.
+Sie leiht sich die Track-Analyse dieser App, ändert hier aber nichts. Alles dazu steht in `welt/README.md`.
+
 ## Acid und new-milkdrop- nebeneinander auf dem Handy
 
 Beide liegen später unter derselben Adresse `inkognito420.github.io`. Ein Browser trennt dort den Speicher nicht nach Ordnern. Damit

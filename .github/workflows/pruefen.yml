@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: 22
       - name: Syntax aller Skripte (auch die eigene Butterchurn-Kopie)
-        run: for f in js/*.js *.js test/*.js vendor/butterchurn/butterchurn.js; do node --check "$f" || exit 1; done
+        run: for f in js/*.js *.js welt/*.js test/*.js vendor/butterchurn/butterchurn.js; do node --check "$f" || exit 1; done
       - name: Dateiliste und Build-Nummer
         run: node test/files.test.js
       - name: Track-Analyse mit künstlichem Track
@@ -22,6 +22,8 @@ jobs:
         run: node test/aufbau.test.js
       - name: Klangrollen-Namen kollidieren mit keinem der 367 Standard-Presets
         run: node test/klangrollen-namen.test.js
+      - name: Testseite „Neue Welt“ (Dateien, Drehbuch mit 200 ausgedachten Tracks)
+        run: node test/welt.test.js
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,6 +38,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser-Prüfung (Start, Bedienung, eigene Visuals, Scan, Warteschlange, Puls, Mikrofon, Offline, Klangrollen, echte Butterchurn-Kopie)
         run: node test/browser.js
+      - name: Testseite „Neue Welt“ im Browser (WebGPU mit Software-Grafik)
+        run: node test/welt-browser.js
   butterchurn:
     runs-on: ubuntu-24.04
     timeout-minutes: 40

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Neue Welt">
+<meta name="theme-color" content="#000000"><meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="../icon-180.png"><link rel="icon" href="../icon-192.png">
+<title>Neue Welt</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#f2f5f7;font:400 17px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
+#schirm{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #d4ff1e;outline-offset:3px}
+.tafel{position:fixed;left:0;right:0;bottom:0;padding:0 24px calc(38px + env(safe-area-inset-bottom));display:none;flex-direction:column;align-items:center;gap:14px;text-align:center;text-shadow:0 1px 14px #000c}
+body[data-z=leer] #tLeer,body[data-z=start] #tStart,body[data-z=hoert] #tHoert,body[data-z=bereit] #tBereit,body[data-z=halt] #tHalt{display:flex}
+h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
+p{margin:0;max-width:21em;color:#c9d1d8}
+.gross{min-height:58px;padding:0 34px;border-radius:29px;background:#d4ff1e;color:#0a0f02;font-weight:700;font-size:18px;text-shadow:none}
+.klein{color:#9fabb4;font-size:14px}
+#balken{width:min(300px,76vw);height:4px;border-radius:2px;background:#ffffff26;overflow:hidden}
+#balken::after{content:"";display:block;height:100%;background:#d4ff1e;transform-origin:0 50%;transform:scaleX(var(--p,0))}
+#name,#titel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#name{font-weight:650}
+#info{white-space:pre-line;max-width:min(24em,88vw);overflow-wrap:anywhere}
+#leiste{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));padding:14px 16px 10px;border-radius:24px;background:#0b0d10b8;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);opacity:0;pointer-events:none;transition:opacity .25s;max-width:620px;margin:0 auto}
+body[data-z=laeuft].da #leiste,body[data-z=laeuft].mehr #leiste{opacity:1;pointer-events:auto}
+#titel{font-size:15px;font-weight:600}
+#streifen{position:relative;height:34px;margin:6px 0 2px;touch-action:none;cursor:pointer}
+#streifen i{position:absolute;top:13px;height:8px;border-radius:2px;opacity:.85}
+#kopf{position:absolute;top:7px;width:3px;height:20px;margin-left:-1px;border-radius:2px;background:#fff}
+.reihe{display:flex;align-items:center;justify-content:space-between}
+.reihe button{min-width:52px;height:48px;border-radius:24px;font-size:22px}
+#spiel{width:60px;height:60px;border-radius:30px;background:#d4ff1e;color:#0a0f02;font-size:19px}
+#mehrTafel{display:none;padding:10px 0 4px;border-top:1px solid #ffffff1c;margin-top:8px}
+body.mehr #mehrTafel{display:block}
+#mehrTafel label{display:flex;align-items:center;gap:10px;font-size:14px;color:#c9d1d8}
+#bt{flex:1;accent-color:#d4ff1e}
+#log{margin:10px 0;height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11px/1.45 ui-monospace,Menlo,monospace;color:#9fd8c0;-webkit-user-select:text;user-select:text;-webkit-overflow-scrolling:touch}
+#mehrTafel .reihe button,#mehrTafel a{height:44px;padding:0 16px;border-radius:22px;background:#ffffff17;font-size:15px;color:#f2f5f7;text-decoration:none;display:inline-flex;align-items:center}
+#panne{display:none;position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));padding:12px 14px;border-radius:18px;background:#3a0d12f0;align-items:center;gap:12px;justify-content:space-between;font-size:14px;max-width:620px;margin:0 auto}
+body.panne #panne{display:flex}
+#panne button{flex:none;height:40px;padding:0 14px;border-radius:20px;background:#ffffff22}
+@media (orientation:landscape) and (max-height:480px){.tafel{padding-bottom:18px;gap:9px}h1{font-size:26px}#log{height:80px}}
+</style>
+</head>
+<body data-z="leer">
+<canvas id="schirm"></canvas>
+<audio id="ton" playsinline preload="auto"></audio>
+<input id="datei" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.flac,.caf,.ogg,.opus" multiple hidden>
+
+<section class="tafel" id="tLeer"><p class="klein">Die Grafik startet …</p></section>
+<section class="tafel" id="tStart"><h1>Neue Welt</h1><p id="satz">Lade einen Track. Ich höre ihn einmal durch, dann spielt die Welt genau diesen Track.</p><button class="gross" id="lade">Track laden</button><span class="klein">Testseite. Der Track bleibt auf deinem Handy.</span></section>
+<section class="tafel" id="tHoert"><div id="name"></div><p>Ich höre den Track einmal durch. <span id="prozent"></span></p><div id="balken"></div></section>
+<section class="tafel" id="tBereit"><p id="info"></p><button class="gross" id="los">Los</button></section>
+<section class="tafel" id="tHalt"><h1>Geht hier nicht</h1><p id="haltText"></p><button class="gross" id="kopie2">Protokoll kopieren</button><a class="klein" href="../">Zurück zu New Milkdrop</a></section>
+
+<div id="panne"><span>Die Grafik meldet einen Fehler. Kopier das Protokoll und schick es mir.</span><button id="kopie3">Protokoll kopieren</button></div>
+
+<div id="leiste">
+  <div id="titel"></div>
+  <div id="streifen" role="slider" aria-label="Stelle im Track"><b id="kopf"></b></div>
+  <div class="reihe"><button id="plus" aria-label="Track laden">＋</button><button id="spiel" aria-label="Abspielen">▶</button><button id="weiter" aria-label="Nächster Track">⏭</button><button id="mehr" aria-label="Mehr">⋯</button></div>
+  <div id="mehrTafel">
+    <label>Bluetooth-Versatz <input id="bt" type="range" min="0" max="400" step="10" value="0"> <span id="btW">0 ms</span></label>
+    <div id="log"></div>
+    <div class="reihe"><button id="kopie">Protokoll kopieren</button><a href="../">New Milkdrop</a></div>
+  </div>
+</div>
+
+<script src="huelle.js?v=1"></script>
+<script src="../js/analyse.js?b=131"></script>
+<script src="../js/08b-klangrollen.js?b=131"></script>
+<script>window.__AM_STEP = 13</script>
+<script src="../js/14-track-scan.js?b=131"></script>
+<script src="../js/14b-partitur.js?b=131"></script>
+<script src="ohr.js?v=1"></script>
+<script src="regie.js?v=1"></script>
+<script src="kern.js?v=1"></script>
+<script src="motor.js?v=1"></script>
+<script src="start.js?v=1"></script>
+</body>
+</html>

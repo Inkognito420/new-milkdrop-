@@ -1,4 +1,4 @@
-# Anweisung für den nächsten Chat (Stand Build 131 auf Zweig `claude/build-131-reparaturen`; main = Build 129)
+# Anweisung für den nächsten Chat (Stand 02.01.2027: main = Build 131, dazu die Testseite „Neue Welt“ in `welt/`)
 
 Diese Datei ist vollständig. Sie muss ohne weitere Infos funktionieren: im neuen Chat einfach den Inhalt (ab „GRUNDREGEL“) einfügen oder sagen „Lies ANWEISUNG-NAECHSTER-CHAT.md im Repo new-milkdrop- und mach weiter“.
 
@@ -14,11 +14,16 @@ Diese Datei ist vollständig. Sie muss ohne weitere Infos funktionieren: im neue
   Seit Build 126 gibt es keine Werkstatt mehr (Emmos Entscheidung): die gespeicherten Werte bleiben unangetastet liegen (nicht lesen, nicht löschen, in Sicherungen mitnehmen), wirken aber nicht mehr.
 - Fremder Code nur mit passender Lizenz (MIT, BSD, Apache-2.0, ISC, zlib; Lizenztext und Herkunft in den Ordner, Eintrag im README unter „Lizenzen“). Kein GPL/AGPL/LGPL. Alles lokal im Repo, kein CDN.
 
-## AKTUELLER STAND (Build 131) – ZUERST LESEN, ältere Abschnitte unten sind Verlauf
-- **main = Build 129** (online, geprüft am 29.12.: Seite lädt, Protokoll zeigt „Build 129“, GitHub grün). **Build 130 und 131** liegen zusammen auf dem Zweig `claude/build-131-reparaturen` (abgezweigt von `claude/where-we-left-off-s12p8z` = Build 130). PR und Merge nur mit Emmos OK.
+## ZUERST LESEN: Neue Welt (Testseite, `welt/`)
+- Seit 02.01.2027 gibt es neben der App eine eigene Testseite mit neuem Grafik-Motor (WebGPU): inkognito420.github.io/new-milkdrop-/welt/ . **Wer daran arbeitet, liest nur `welt/README.md`** (kurz) und die Grundregeln oben, den Rest dieser Datei nicht: er betrifft die alte App und kostet nur Limit.
+- Abmachung mit Emmo (01.01.2027): Build 131 ist online, danach **bleibt die alte App stehen** (nur Fehler beheben). Gewinnt die neue Welt gegen seine Lieblings-Sterne, kommen Baukasten und Generator dorthin. Wenn nicht, geht es hier mit Build 132 (Baukasten Teil 2) weiter.
+- Sein iPhone hat iOS 27 und kann WebGPU (Würfel-Test am 01.01.2027 bestanden). „iPhone OS 18_7“ im Protokoll ist eine feste Nummer von Apple, echt ist „Version/…“.
+
+## STAND DER ALTEN APP (Build 131), ältere Abschnitte unten sind Verlauf
+- **main = Build 131** (online seit 01.01.2027, PR #29, Live-Seite meldet „Build 131“; Emmos OK: „mach, was du für richtig hältst“).
 - **Build 131 = Reparaturen an den Sternen** (README „Build 131“; Emmo am 29.12.: „prüf mal ob alles aktuell ist oder musst du was nachbessern“). Drei Fehler, alle an Build 129 und 130 nachgestellt: (1) Mix „Formen dazu“ auf einem Auto-Mix ohne Stern war nach dem Neustart weg → Rezept mit `basis` (`mixKeep`, `mixFromRecipe`, Rettung alter Rezepte mit `mixBasisAusName` in `js/10b`); (2) „nie wieder“ galt nicht für Mixe/Varianten/Baukasten-Visuals mit Stern (`wegNow`, `wegBack` in `js/10`); (3) Sichern/Laden verlor ihre Sterne (`rezepte` in der Sicherung, `rezeptPack`/`rezeptMerge` in `js/10b`, `dMerge` in `js/07`, Zähler `fehlt`). Tests: Szenario `rezepte`. GitHub-Aktionen auf v7.
 - **Regel daraus:** Alles, was einen Stern bekommen kann, braucht ein Rezept, das ALLEIN reicht (keine Verweise auf Dinge ohne Stern), und muss Neustart, „nie wieder“ und Sichern/Laden überstehen. Neue Arten (z. B. Generator) in `REZEPT` (`js/10b`) eintragen und im Szenario `rezepte` prüfen.
-- **Als Nächstes:** (1) Emmos OK zum Onlinestellen, dann sein iPhone-Test (Protokoll + Bildbogen; im Protokoll nach „Verlorene Mixe mit Stern“, „Mixe mit Stern“, „Bild laden hielt“, fps sehen). In dieser Übergabe steht seit Build 128 keine Rückmeldung mit Protokoll vom iPhone. (2) Baukasten Teil 2 (siehe Build 130).
+- **Offen an der alten App:** (1) sein iPhone-Test von Build 131 (Protokoll + Bildbogen; im Protokoll nach „Verlorene Mixe mit Stern“, „Mixe mit Stern“, „Bild laden hielt“, fps sehen). In dieser Übergabe steht seit Build 128 keine Rückmeldung mit Protokoll vom iPhone. (2) Baukasten Teil 2 (siehe Build 130).
 
 ### Stand Build 130 (Verlauf)
 - **main = Build 129** (PR #28 gemerged am 29.11. auf Emmos „Weiter geht's“ als Antwort auf „Soll ich Build 129 online stellen?“; Zweig-Lauf grün in 16 min). **Build 130** liegt auf dem Arbeitszweig; PR und Merge nur mit Emmos OK.
