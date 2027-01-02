@@ -113,7 +113,7 @@ const REGIE = (() => {
   }
 
 
-  // ===== Die Auslosung =====  zuletzt = die letzten Shows [{f: erste Form, d: Form im ersten Drop, h: Farbton, p: Pinsel, a: Regel der Farbwelt}], neueste zuerst
+  // ===== Die Auslosung =====  zuletzt = die letzten Shows [{f: erste Form, d: Form im ersten Drop, h: Farbton, p: Pinsel, a: Regel der Farbwelt, b: 303-Band}], neueste zuerst
   function entwurf(D, r, zuletzt) {
     const hs = handschrift(D), alle = Object.keys(FORM), nicht = (feld, n) => new Set(zuletzt.map(z => z[feld]).filter(Boolean).slice(0, n)), passt = (f, typ) => PASST[f][TYPEN.indexOf(typ)] * hs(f);
     const altD = nicht('d', 3), altF = nicht('f', 6), erst = D.teile.length && ART[D.teile[0].typ] ? D.teile[0].typ : 'intro';
@@ -122,8 +122,9 @@ const REGIE = (() => {
     // Besetzung: nur gut die Hälfte aller Formen spielt mit, darum sieht jede Show anders aus. Für jeden Abschnitt müssen genug dabei sein
     const B = new Set([held, zweit, anfang]); for (const [typ, n] of [['groove', 3], ['break', 2], ['buildup', 2], ['outro', 1], ['groove', 1]]) for (let i = 0; i < n; i++) { const f = waehle(r, alle, f => B.has(f) ? 0 : passt(f, typ)); if (f) B.add(f); }
     let h = 0; for (let i = 0; i < 40; i++) { h = 360 * r(); if (zuletzt.slice(0, 3).every((z, j) => abstand(h, z.h) > 75 - 20 * j)) break; }
-    const altP = nicht('p', 1), baender = [0, 2, 3]; baender.splice(Math.floor(r() * 3), 1);
-    return { held, zweit, anfang, besetzung: [...B], passt, farben: farbwelt(r, h, nicht('a', 2).has('silber')), pinsel: waehle(r, Object.keys(PINSEL), p => altP.has(p) ? 0 : p === 'fein' ? 2 : 1), kick: eins(r, [0, 0, 1, 2]), funken: eins(r, [0, 1, 2]), muster: eins(r, [0, 1, 2, 3, 4, 4]), viel: zw(r, 0.55, 1.35), spuren: new Set(Object.keys(SPUR).filter(() => r() < 0.6)), baender, auftritt: eins(r, ['fliegen', 'wachsen', 'staub']) };
+    const altP = nicht('p', 1), altB = nicht('b', 2), ba = [['ring', 0, eins(r, [1, 3, 4, 5, 6, 8])], ['spirale', 2, eins(r, [1, 2, 3, 4])], ['fluegel', 3, eins(r, [1, 2, 3])], ['spule', 4, eins(r, [1, 2, 3])]];
+    const b1 = waehle(r, ba, b => altB.has(b[0]) ? 0 : 1), b2 = waehle(r, ba, b => b === b1 ? 0 : 1);   // jede Show zeigt die 303 auf zwei Arten, die erste davon gab es zuletzt nicht
+    return { held, zweit, anfang, besetzung: [...B], passt, farben: farbwelt(r, h, nicht('a', 2).has('silber')), pinsel: waehle(r, Object.keys(PINSEL), p => altP.has(p) ? 0 : p === 'fein' ? 2 : 1), kick: eins(r, [0, 0, 1, 2]), funken: eins(r, [0, 1, 2]), muster: eins(r, [0, 1, 2, 3, 4, 4]), viel: zw(r, 0.55, 1.35), spuren: new Set(Object.keys(SPUR).filter(() => r() < 0.6)), baender: [b1, b2], auftritt: eins(r, ['fliegen', 'wachsen', 'staub']) };
   }
 
   // ===== Drehbuch =====
@@ -154,7 +155,8 @@ const REGIE = (() => {
       // Kamera: Startwinkel, Tempo, Kippung, Schräglage, Abstand am Anfang und am Ende des Kapitels
       k.g0 = vor ? zw(r, -0.6, 0.6) : zw(r, -3, 3); k.tempo = zw(r, 0.030, 0.085); k.ruck = s.typ === 'groove' || s.typ === 'drop' ? r() < 0.7 : false; k.neig = zw(r, KA.neig[0], KA.neig[1]); k.roll = KA.d || form === 'helix' ? 0 : zw(r, -0.45, 0.45);
       const fahrt = KA.d || k.ord.art === 'turm' ? 'steht' : eins(r, ['steht', 'hinein', 'heraus', 'nah', 'nah']), nah = KA.nah || 1; k.ab = fahrt === 'hinein' ? [1.12, mix(nah, 1, 0.35)] : fahrt === 'heraus' ? [mix(nah, 1, 0.35), 1.10] : fahrt === 'nah' ? [nah, mix(nah, 1, 0.3)] : [1, 1];
-      k.band = form === 'tunnel' ? 1 : form === 'land' ? 0.4 : form === 'blume' || (i && r() < 0.2) ? -1 : eins(r, S.baender); k.muster = [r() < 0.7 ? S.muster : eins(r, [0, 1, 2, 3, 4]), zw(r, 0.35, 0.85)];
+      // 303-Band: drei von zehn Kapiteln bleiben ohne
+      const bd = i ? eins(r, S.baender) : S.baender[0]; k.band = form === 'tunnel' ? [1, 1] : form === 'land' ? [0.4, 1] : form === 'blume' || r() < 0.3 ? [-1, 1] : [bd[1], bd[2]]; k.muster = [r() < 0.7 ? S.muster : eins(r, [0, 1, 2, 3, 4]), zw(r, 0.35, 0.85)];
       // Umbau: normal beginnt er einen Takt vorher und rastet auf der Eins ein; beim Drop erst mit dem Knall, in den Break hinein langsam
       k.vor = s.typ === 'drop' || s.typ === 'break' ? 0 : i ? bar : 0; k.nach = s.typ === 'drop' ? 1.0 * bar : s.typ === 'break' ? 2 * bar : 0.5 * bar;
       if (drop) dropNr++; K.push(k); vor = k;
@@ -164,7 +166,7 @@ const REGIE = (() => {
     K.forEach((k, i) => { if (k.typ !== 'drop' || (i && K[i - 1].typ === 'drop')) return; const v = K[i - 1], t0 = v && v.typ === 'buildup' ? v.t0 : k.t0 - 4 * bar; let st = 0.6; if (D.aufbau) for (const d of D.aufbau.drops) if (Math.abs(d.t - k.t0) < 2 * bar) st = Math.max(st, d.staerke);
       drops.push({ t: k.t0, von: Math.max(0, t0), staerke: st, echt: !!v && (v.typ === 'buildup' || v.typ === 'break' || (k.t0 > 4 * bar && kicksIn(k.t0 - 4 * bar, k.t0 - 0.5 * D.beatS) < 2)) }); });
     const haupt = drops.length ? K.find(k => k.t0 === drops[0].t).form : S.held;
-    return { D, K, drops, bar, takt1, saat, S, merke: { f: K[0].form, d: haupt, h: Math.round(K[0].farbe.h), p: S.pinsel, a: S.farben.art }, name: NAME[haupt] + ' in ' + S.farben.nimm(0, false).name,
+    return { D, K, drops, bar, takt1, saat, S, merke: { f: K[0].form, d: haupt, h: Math.round(K[0].farbe.h), p: S.pinsel, a: S.farben.art, b: S.baender[0][0] }, name: NAME[haupt] + ' in ' + S.farben.nimm(0, false).name,
       text: '#' + saat.toString(16) + ' ' + S.farben.art + ', ' + S.pinsel + ', Kick ' + S.kick + ', Auftritt ' + S.auftritt + ' | ' + K.map(k => Math.floor(k.t0 / 60) + ':' + String(Math.floor(k.t0 % 60)).padStart(2, '0') + ' ' + k.typ + ' = ' + k.form + (k.ord.art === 'allein' ? '' : ' ' + k.ord.k[1] + '×' + k.ord.art) + '/' + k.farbe.name + '/' + k.spur).join(' · ') };
   }
 
@@ -205,7 +207,7 @@ const REGIE = (() => {
     R.m1 = [s(0), kick * kS, s(2), s(3)]; R.m2 = [s(4), s(5), s(6), s(8)]; R.m3 = [s(9), s(10), s(11), s(14)]; R.m4 = [s(12) * 2 - 1, auf, seit, staerke];
     R.form = [FORM[a.form], FORM[b.form], a === b ? 1 : sat(m), b.saat];
     const werte = k => k.v[Math.max(0, Math.min(k.v.length - 1, Math.floor((t - k.t0) / (k.jeBar * bar) + 1e-4)))]; R.va = werte(a); R.vb = werte(b); R.ka = a.ord.k; R.kb = b.ord.k;
-    const P = PINSEL[S.pinsel]; R.pin = [...P, S.kick]; R.mus = [jetzt.muster[0], mix(a.muster[1], b.muster[1], M), S.funken, 0];
+    const P = PINSEL[S.pinsel]; R.pin = [...P, S.kick]; R.mus = [jetzt.muster[0], mix(a.muster[1], b.muster[1], M), S.funken, jetzt.band[1]];
     // Auftritt: Die erste Form wächst aus einem Punkt, setzt sich aus Staub zusammen oder fliegt direkt an ihren Platz
     const anf = !B.ruhe && i === 0 ? weich(t / (2.5 * bar)) : 1, wachs = S.auftritt === 'wachsen' ? 0.03 + 0.97 * anf : 1;
     // Nach dem Knall setzen sich die Scherben erst langsam zur neuen Form zusammen
@@ -235,7 +237,7 @@ const REGIE = (() => {
     R.ink3 = [mix(a.zug[0], b.zug[0], M) * q, 0.002 * q, 2.2, mix(a.sg, b.sg, M)]; R.mix0 = w('mix'); R.mix0[3] *= 0.90 + 0.42 * Math.min(1.3, kick * kS); R.mix0[3] *= 1 - 0.88 * kurz * kurz * kurz;   // der letzte halbe Schlag vor dem Drop: Atempause, es wird dunkel
     R.welle = [0.04 + seit * 1.9, 0.07 + 0.10 * seit, staerke * 1.15 * Math.exp(-seit * 2.0) * (seit < 3 ? 1 : 0), jetzt.zug[1]]; R.stil = [mix(SA.sw, SE.sw, M), 0.55, mix(KA.d ? 0 : 1, KE.d ? 0 : 1, M), 0.30 * kick * kS];
     R.mix1 = [0.010 + 0.020 * kick * kS + 0.05 * Math.exp(-seit * 3) * staerke, 0.35, 1.6 * Math.exp(-seit * 6) * staerke, 1];
-    R.band = [jetzt.band, jetzt.band === 1 ? 0.72 : 1.16, 0.42, 0.030];
+    R.band = [jetzt.band[0], jetzt.band[0] === 1 ? 0.72 : 1.16, 0.42, 0.030];
     R.trk = [D.n, D.spN, Math.min(1.75, Math.max(1, Math.pow(1 / asp, 0.72))), 0.0012 * q];
     R.bild = [asp, 0.16 * 200000 / n * mix(KA.hell * a.ord.hell, KE.hell * b.ord.hell, M) * Math.pow(P[0], -1.7), 0.0052, n]; R.kapitel = i; return R;
   }

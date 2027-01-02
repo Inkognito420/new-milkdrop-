@@ -21,9 +21,9 @@ Seite: https://inkognito420.github.io/new-milkdrop-/welt/ · eigener Ordner, New
 
 ## So entsteht eine Show
 `REGIE.bauen(D, saat, zuletzt)`: gleiche Saat = gleiche Show. Die Saat steht im Protokoll hinter `#` (sechzehnersystem), damit lässt sich jede Show nachstellen: `REGIE.bauen(D, 0x…, [])`. `zuletzt` zählt mit und steht im Protokoll in der Zeile „Gesperrt“ (als `[…]` übernehmen).
-- **Pro Show** (`entwurf`): Hauptrolle und zweite Rolle (wechseln sich in den Drops ab), erste Form, Besetzung (rund 10 von 16 Formen), Farbwelt (Farbton + Regel, wie er wandert), Pinsel (Korn, Striche, Perlen), Kick-Art (Beule, Dreher, Stauchung), Art der Hat-Funken, 303-Bänder, Auftritt.
+- **Pro Show** (`entwurf`): Hauptrolle und zweite Rolle (wechseln sich in den Drops ab), erste Form, Besetzung (rund 10 von 16 Formen), Farbwelt (Farbton + Regel, wie er wandert), Pinsel (Korn, Striche, Perlen), Kick-Art (Beule, Dreher, Stauchung), Art der Hat-Funken, zwei Arten des 303-Bandes (Ring, Spirale, Flügel, Spule, jeweils ein- bis achtfach um die Mitte), Auftritt.
 - **Pro Kapitel:** Werte der Form (`WERTE`: Zahl der Arme, Zacken, Drall …; lange Kapitel wechseln nach 8 Takten, die Klangfigur alle 4), Anordnung (`anordnung`: allein, Kranz, Schachtel, Stern, Spiegel, Turm), Farbe, Spur, Kamerafahrt.
-- **Gedächtnis** (`zuletzt`, 8 Shows): Die letzten 6 Anfänge, 3 Hauptrollen, Farbtöne und der letzte Pinsel sind gesperrt.
+- **Gedächtnis** (`zuletzt`, 8 Shows): Die letzten 6 Anfänge, 3 Hauptrollen, Farbtöne, 2 Arten des 303-Bandes und der letzte Pinsel sind gesperrt.
 - **Würfel-Knopf:** derselbe Track, dieselbe Stelle, neue Show.
 - Die Form des nächsten Drops wird im Kapitel davor nie gezeigt (`geheim`).
 

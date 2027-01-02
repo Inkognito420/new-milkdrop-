@@ -25,14 +25,14 @@ struct Uni {
   ink3: vec4f,     // Zug (Rauch treibt in eine Richtung), Farbdrehung, Deckel, Strömungsgröße
   mix0: vec4f,     // fertiges Bild: Anteil Teilchen, Anteil Spur, Anteil Leuchten, Belichtung
   mix1: vec4f,     // Farbsaum, Vignette, Blitz, Korn
-  band: vec4f,     // 303-Band: Art (-1 keins, 0 Ring, 0.4 Sonne, 1 Schlange, 2 Spirale, 3 Flügel), Radius, Hub, Dicke
+  band: vec4f,     // 303-Band: Art (-1 keins, 0 Ring, 0.4 Sonne, 1 Schlange, 2 Spirale, 3 Flügel, 4 Spule), Radius, Hub, Dicke
   trk: vec4f,      // Zahl der Bilder in rec, Zahl der Zeilen in sp, hoch-Faktor fürs Hochformat, Abzug der Spur pro Bild
   aus: vec4f,      // Breite, Höhe, 1/Breite, 1/Höhe der Anzeige
   welle: vec4f,    // Druckwelle beim Drop: Halbmesser, Breite, Stärke · Richtung des Zugs
   va: vec4f, vb: vec4f,   // Werte der Form A und B (Zahl der Arme, Zacken …)
   ka: vec4f, kb: vec4f,   // Anordnung der Form A und B: Art, Zahl, Größe, Tempo
   pin: vec4f,      // Pinsel: Korn, Strichlänge, Perlen, Art des Kicks (0 Beule, 1 Dreher, 2 Stauchung)
-  mus: vec4f,      // Farbverteilung: Art, Stärke · Art der Hat-Funken (0 seitlich, 1 Fontäne, 2 Wirbel) · frei
+  mus: vec4f,      // Farbverteilung: Art, Stärke · Art der Hat-Funken (0 seitlich, 1 Fontäne, 2 Wirbel) · wie oft das 303-Band um die Mitte steht
   stil: vec4f,     // Spur: Schwelle gegen Schleier, Anteil Palette · wie stark Hinteres dunkler wird, Licht in der Mitte beim Kick
   kicks: array<vec4f, 4>,   // Sekunden seit dem Kick, Stärke
   hats: array<vec4f, 8>,    // Sekunden seit dem Hat, Stärke, Seite, Nummer
@@ -283,18 +283,22 @@ fn platz(id: f32, r: vec4f, v: vec4f, k: vec4f) -> vec4f {
     if (neu) { q.p = ziel.xyz * (0.2 + 2.0 * r.w); q.v = vec3f(0.0); q.ton = 0.0; }
   } else if (rolle < 14u) {
     // 303-Band: als Ring (einmal herum = ein Takt) oder als Schlange, die vorausfliegt
-    var ziel: vec3f; var h: f32; let s = r.x; let dn = (r.y + fract(r.y * 53.0) - 1.0); let w = r.z * TAU;
+    var ziel: vec3f; var h: f32; let s = r.x; let bn = max(1.0, U.mus.w); let bk = min(floor(r.w * bn), bn - 1.0); let dn = (r.y + fract(r.y * 53.0) - 1.0); let w = r.z * TAU;
     if (U.band.x < -0.5) { ziel = q.p; h = 0.0; }   // dieses Kapitel hat kein Band
-    else if (U.band.x > 2.5) {   // Flügel: die letzten anderthalb Takte laufen von der Mitte zu beiden Enden des Schirms
+    else if (U.band.x > 3.5) {   // Spule: wickelt sich um die lange Achse des Schirms, die jüngsten Töne in der Mitte
+      let u = s * 2.0 - 1.0; let alt = abs(u) * 2.0; let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = nach(t, 0u); let b4 = nach(t, 1u); let d = U.band.w * (0.4 + 2.2 * b4.x * abs(dn)) * dn;
+      let a = u * 11.0 + U.takt.x * 0.19635 + bk / bn * TAU; let rad = 0.62 + 0.75 * (a4.w - 0.40) * smoothstep(0.02, 0.2, a4.z) + d; let x = u * 2.9;
+      ziel = select(vec3f(x, cos(a) * rad, sin(a) * rad), vec3f(cos(a) * rad, x, sin(a) * rad), U.bild.x < 1.0); h = a4.z * (0.45 + 2.0 * exp(-alt * 4.0)) * (1.0 - 0.6 * abs(u)) * (0.65 + 0.35 * sin(a)) * sqrt(bn);
+    } else if (U.band.x > 2.5) {   // Flügel: die letzten anderthalb Takte laufen von der Mitte zu beiden Enden des Schirms
       let u = s * 2.0 - 1.0; let alt = abs(u) * 1.5; let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = nach(t, 0u); let b4 = nach(t, 1u); let d = U.band.w * (0.4 + 2.2 * b4.x * abs(dn)) * dn;
       let x = u * 2.9; let y = sign(u) * 1.1 * (a4.w - 0.40) * smoothstep(0.02, 0.2, a4.z) * smoothstep(0.0, 0.25, abs(u)) + sin(w) * d + 0.05 * sin(x * 2.0 + U.zeit.z * 0.7); let zz = 0.35 * cos(x * 1.1 + U.zeit.z * 0.3) + cos(w) * d;
-      ziel = select(vec3f(x, y, zz), vec3f(y, x, zz), U.bild.x < 1.0); h = a4.z * (0.5 + 2.6 * exp(-alt * 5.0)) * (1.0 - 0.6 * abs(u));
+      ziel = select(vec3f(x, y, zz), vec3f(y, x, zz), U.bild.x < 1.0); ziel = vec3f(rot2(bk / bn * PI) * ziel.xy, ziel.z); h = a4.z * (0.5 + 2.6 * exp(-alt * 5.0)) * (1.0 - 0.6 * abs(u)) * sqrt(bn);
     } else if (U.band.x > 1.5) {   // Spirale: jede Note wird in der Mitte geboren und wandert in 5 Takten nach außen
-      let alt = s * 5.0; let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = nach(t, 0u); let b4 = nach(t, 1u); let a = (U.takt.z - alt) * TAU - 0.5 * PI; let d = U.band.w * (0.4 + 2.2 * b4.x * abs(dn)) * dn;
+      let alt = s * 5.0; let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = nach(t, 0u); let b4 = nach(t, 1u); let a = (U.takt.z - alt + bk / bn) * TAU - 0.5 * PI; let d = U.band.w * (0.4 + 2.2 * b4.x * abs(dn)) * dn;
       let rad = 0.14 + 0.27 * alt + 0.34 * (a4.w - 0.40) * smoothstep(0.02, 0.2, a4.z) + d; ziel = vec3f(cos(a) * rad, sin(a) * rad, 0.5 - 0.22 * alt + sin(w) * d);
-      let ky = rot2(0.45 * sin(U.zeit.z * 0.23)) * ziel.yz; ziel = vec3f(ziel.x, ky.x, ky.y); h = a4.z * (0.75 * exp(-alt * 0.45) + 2.6 * exp(-alt * 14.0));
+      let ky = rot2(0.45 * sin(U.zeit.z * 0.23)) * ziel.yz; ziel = vec3f(ziel.x, ky.x, ky.y); h = a4.z * (0.75 * exp(-alt * 0.45) + 2.6 * exp(-alt * 14.0)) * sqrt(bn);
     } else if (U.band.x < 0.5) {
-      let alt = fract(U.takt.z - s); let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = 0.25 * (nach(t - 0.035, 0u) + 2.0 * nach(t, 0u) + nach(min(t + 0.035, U.zeit.x), 0u)); let b4 = nach(t, 1u); let a = s * TAU - 0.5 * PI;
+      let alt = select(fract(U.takt.z - s), abs(fract(s * bn) * 2.0 - 1.0), bn > 1.5); let t = U.zeit.x - alt * 4.0 * U.takt.w; let a4 = 0.25 * (nach(t - 0.035, 0u) + 2.0 * nach(t, 0u) + nach(min(t + 0.035, U.zeit.x), 0u)); let b4 = nach(t, 1u); let a = s * TAU - 0.5 * PI;
       let rad = U.band.y + U.band.z * (a4.w - 0.40) * smoothstep(0.02, 0.2, a4.z) + 0.16 * (a4.z - 0.3); let d = U.band.w * (0.35 + 2.2 * b4.x * abs(dn)) * dn;
       ziel = vec3f(cos(a) * (rad + cos(w) * d), sin(a) * (rad + cos(w) * d), sin(w) * d + 0.16 * sin(a * 2.0 + U.zeit.z * 0.4)); let ky = rot2(0.34 * sin(U.zeit.z * 0.27)) * ziel.yz; ziel = vec3f(ziel.x, ky.x, ky.y); let kx = rot2(0.34 * sin(U.zeit.z * 0.21 + 1.0)) * vec2f(ziel.x, ziel.z); ziel = vec3f(kx.x, ziel.y, kx.y);
       h = a4.z * (0.9 * exp(-alt * 1.6) + 3.2 * exp(-alt * 22.0)); if (U.band.x > 0.3) { ziel = ziel * 1.25 + vec3f(0.0, 1.15, -4.2); h *= 1.6; }
