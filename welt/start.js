@@ -1,7 +1,7 @@
 // Neue Welt · Teil 6: Start
 // Bedienung, Ton, Uhr, Schleife, Qualität und Protokoll. Der Ton läuft ganz normal durch das <audio>-Element, nichts wird live analysiert.
 (() => {
-  const FASSUNG = 'Neue Welt · Testseite 2';
+  const FASSUNG = 'Neue Welt · Testseite 3';
   const schirm = $('schirm'), B_ = document.body, zeig = z => { B_.dataset.z = z; };
   const sage = t => { $('satz').textContent = t; };
   const sageKurz = t => { const e = $('titel'), alt = e.textContent; e.textContent = t; setTimeout(() => { if (e.textContent === t) e.textContent = alt; }, 2200); };
@@ -14,8 +14,14 @@
   const gerade = () => { const k = buch && buch.K[stelle]; return k ? [{ f: k.form, h: k.farbe.h }, ...zuletzt] : zuletzt; };   // auch was gerade zu sehen ist, soll nicht gleich wiederkommen
   const losen = D => { const weg = gerade(); rea('Gesperrt: ' + JSON.stringify(weg)); return REGIE.bauen(D, saat(), weg); };
   function gezeigt(B) { zuletzt.unshift(B.merke); zuletzt.length = Math.min(8, zuletzt.length); try { localStorage.setItem(SPEICHER, JSON.stringify(zuletzt)); } catch (e) { /* ohne Speicher geht es auch */ } }
-  function neueShow() {                                  // derselbe Track, dieselbe Stelle, andere Show
-    if (!buch || buch.ruhe) return; const neu = losen(buch.D); gezeigt(neu); buch = neu; kapitel = -1; streifen(); erg('Neue Show: ' + neu.name + ' ' + neu.text); sageKurz('Neue Show: ' + neu.name); blende();
+  const kapitelBei = (B, t) => { let k = B.K[0]; for (const x of B.K) if (x.t0 <= t) k = x; return k; };
+  const andereFarbe = (a, b) => a.name === 'Silber' || b.name === 'Silber' ? a.name !== b.name : Math.abs(((a.h - b.h) % 360 + 540) % 360 - 180) > 40;
+  let gesehen = [];                                      // die letzten fünf Formen, die der Würfel gezeigt hat
+  // Würfel: derselbe Track, dieselbe Stelle, andere Show. Zählt ist, was man JETZT sieht: Im ersten Protokoll vom iPhone zeigten 3 von 17 Würfen dieselbe Form noch einmal
+  function neueShow() {
+    if (!buch || buch.ruhe) return; const t = audio.ended ? 0 : audio.currentTime, alt = kapitelBei(buch, t), weg = gerade(); gesehen = [alt.form, ...gesehen.filter(f => f !== alt.form)].slice(0, 5);
+    let neu = null, i = 0; for (; i < 40; i++) { neu = REGIE.bauen(buch.D, saat(), weg); const k = kapitelBei(neu, t); if (!gesehen.slice(0, i < 25 ? 5 : 1).includes(k.form) && andereFarbe(k.farbe, alt.farbe)) break; }
+    rea('Gesperrt: ' + JSON.stringify(weg) + ' · an dieser Stelle auch: ' + gesehen.join(', ') + ' (' + (i + 1) + ' Mal gelost)'); gezeigt(neu); buch = neu; kapitel = -1; streifen(); erg('Neue Show: ' + neu.name + ' ' + neu.text); sageKurz('Neue Show: ' + neu.name); blende();
   }
 
   // ===== Qualität: so scharf und so viele Teilchen, wie das Handy flüssig schafft =====
@@ -27,14 +33,18 @@
   }
   function stufe(d, grund) { const z = Math.max(0, Math.min(Q.stufen.length - 1, Q.stufe + d)); if (z === Q.stufe) return; Q.stufe = z; Q.wechsel = performance.now(); if (d < 0) Q.war = Q.wechsel; Q.gut = Q.schlecht = 0; Q.gpu.length = 0; groesse(); rea('Qualität ' + (d > 0 ? 'hoch' : 'runter') + ' auf ' + G.w + '×' + G.h + ', ' + Math.round(n / 1000) + ' Tausend Teilchen (' + grund + ')'); }
   const mitte = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+  // Schärfe rauf (1), runter (-1) oder lassen (0)? Verkleinern hilft nur, wenn der Grafikchip selbst am Anschlag ist. Stockt das Bild bei freiem Chip, ist etwas anderes schuld:
+  // Stromsparmodus (genau 30 Bilder/s) oder das Ohr, das gerade einen Track hört. Testseite 2 hat deshalb beim Laden die Schärfe gesenkt und nie wieder angehoben.
+  // Zurück auf die normale Schärfe (Stufe 2) geht es schon unter 10,5 ms: das iPhone 15 Pro lag eine Stufe darunter bei 8 bis 11 ms. Darüber hinaus nur mit viel Luft, sonst wird das Handy heiß.
+  const urteil = (fps, gpu, lauscht, stufe) => lauscht ? 0 : fps < 54 ? (gpu > 12 ? -1 : 0) : gpu > 0 && gpu < (stufe < 2 ? 10.5 : 8.5) ? 1 : 0;
+  let lauscht = 0; const hoeren = async (...a) => { lauscht++; try { return await OHR.hoeren(...a); } finally { lauscht--; Q.wechsel = performance.now(); Q.gut = Q.schlecht = 0; } };
   function messen(jetzt, dt) {
     if (dt > 0.5) return;
     Q.bilder++; Q.sum += dt; Q.fenster += dt;
     if (Q.fenster >= 1) {                                // jede Sekunde: Bilder pro Sekunde und Rechenzeit des Grafikchips
       const fps = Q.bilder / Q.fenster, gpu = mitte(Q.gpu); Q.min = Math.min(Q.min, fps); Q.fps = fps; Q.gpuMs = gpu;
       if (jetzt - Q.wechsel > 2500) {
-        const lahm = fps < 54 && !(fps > 28 && fps < 31.5 && gpu < 12);   // genau 30 bei freiem Chip = Stromsparmodus, da hilft Verkleinern nicht
-        Q.schlecht = lahm ? Q.schlecht + 1 : 0; Q.gut = !lahm && gpu > 0 && gpu < 8.5 ? Q.gut + 1 : 0;
+        const u = urteil(fps, gpu, lauscht > 0, Q.stufe); Q.schlecht = u < 0 ? Q.schlecht + 1 : 0; Q.gut = u > 0 ? Q.gut + 1 : 0;
         if (Q.schlecht >= 2) stufe(-1, Math.round(fps) + ' Bilder/s, Chip ' + gpu.toFixed(1) + ' ms'); else if (Q.gut >= 5 && jetzt - Q.war > 90000) { stufe(1, 'Chip nur ' + gpu.toFixed(1) + ' ms'); }
       }
       Q.bilder = 0; Q.fenster = 0; if (Q.gpu.length > 40) Q.gpu.splice(0, Q.gpu.length - 40);
@@ -73,11 +83,12 @@
     const ab = liste.length, weiter = !audio.paused && ab > 0; liste.push(...f); trg(f.length + (f.length === 1 ? ' Track' : ' Tracks') + ' geladen: ' + f.map(x => x.name + ' (' + (x.size / 1e6).toFixed(0) + ' MB)').join(', '));
     if (weiter) { sageKurz(f.length === 1 ? 'Kommt als Nächstes dran' : f.length + ' Tracks angehängt'); vorhoeren(); } else await spiele(ab, false);   // läuft gerade Musik, wird nur angehängt
   }
-  const schoen = s => s.replace(/\.[a-z0-9]{2,4}$/i, '');
+  const heil = s => { if (!/[\u0080-\u00ff]{2}/.test(s) || /[^\u0000-\u00ff]/.test(s)) return s; try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(s, c => c.charCodeAt(0))); } catch (e) { return s; } };   // manche Dateinamen tragen zerschossene Sonderzeichen
+  const schoen = s => heil(s).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/\u29f8/g, '/');
   async function spiele(i, sofort) {
     if (i < 0 || i >= liste.length) return; const f = liste[i], ich = ++lauf; nr = i; hinten++; audio.pause(); zeig('hoert'); $('name').textContent = schoen(f.name); sage('Ich höre den Track einmal durch …'); $('balken').style.setProperty('--p', 0);
     try {
-      const D = await OHR.hoeren(f, p => { if (ich === lauf) { $('balken').style.setProperty('--p', p); $('prozent').textContent = Math.round(p * 100) + ' %'; } }, () => ich === lauf);
+      const D = await hoeren(f, p => { if (ich === lauf) { $('balken').style.setProperty('--p', p); $('prozent').textContent = Math.round(p * 100) + ' %'; } }, () => ich === lauf);
       if (ich !== lauf || !D) return;
       const neu = losen(D); erg('Drehbuch: ' + neu.name + ' ' + neu.text); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); audio.src = url;
       bereit = () => { gezeigt(neu); buch = neu; kapitel = -1; G.track(D); tUhr = 0; stelle = 0; streifen(); zeig('laeuft'); B_.classList.add('da'); audio.play().then(() => { wachhalten(); blende(); vorhoeren(); }).catch(e => { err('Abspielen: ' + (e && e.message || e)); zeig('bereit'); }); };
@@ -89,7 +100,7 @@
   let hinten = 0; const gehoert = new Set();
   async function vorhoeren() {
     const f = liste[nr + 1], ich = ++hinten; if (!f || gehoert.has(f)) return;
-    try { if (await OHR.hoeren(f, () => {}, () => ich === hinten)) { gehoert.add(f); rea('Nächster Track ist schon gehört: ' + f.name); } } catch (e) { rea('Vorhören: ' + (e && e.message || e)); }
+    try { if (await hoeren(f, () => {}, () => ich === hinten)) { gehoert.add(f); rea('Nächster Track ist schon gehört: ' + f.name); } } catch (e) { rea('Vorhören: ' + (e && e.message || e)); }
   }
   const sanft = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;   // „Bewegung reduzieren“ am Handy: kaum Blitz, kaum Druckwelle
   let bereit = null;
@@ -124,6 +135,6 @@
 
   // ===== Los =====
   trg('Seite geladen · ' + FASSUNG); rea((navigator.standalone ? 'Home-Bildschirm-App' : 'Browser-Tab') + ' · ' + innerWidth + '×' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x'); erg(navigator.userAgent);
-  window.WELT = { G: () => G, buch: () => buch, Q, LOG, spiele, laden, neueShow };
+  window.WELT = { G: () => G, buch: () => buch, Q, LOG, spiele, laden, neueShow, urteil, schoen, kapitelBei };
   grafik().then(() => { buch = REGIE.ruhe(saat(), zuletzt); gezeigt(buch); rea('Ruhebild: ' + buch.K.map(k => k.form + '/' + k.farbe.name).join(', ')); G.track(buch.D); uhr = 6; letzt = performance.now(); requestAnimationFrame(schleife); zeig('start'); }).catch(halt);
 })();

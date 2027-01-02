@@ -114,9 +114,9 @@ const REGIE = (() => {
 
 
   // ===== Die Auslosung =====  zuletzt = die letzten Shows [{f: erste Form, d: Form im ersten Drop, h: Farbton, p: Pinsel, a: Regel der Farbwelt, b: 303-Band}], neueste zuerst
-  function entwurf(D, r, zuletzt) {
+  function entwurf(D, r, zuletzt, T) {
     const hs = handschrift(D), alle = Object.keys(FORM), nicht = (feld, n) => new Set(zuletzt.map(z => z[feld]).filter(Boolean).slice(0, n)), passt = (f, typ) => PASST[f][TYPEN.indexOf(typ)] * hs(f);
-    const altD = nicht('d', 3), altF = nicht('f', 6), erst = D.teile.length && ART[D.teile[0].typ] ? D.teile[0].typ : 'intro';
+    const altD = nicht('d', 3), altF = nicht('f', 6), erst = T.length && ART[T[0].typ] ? T[0].typ : 'intro';
     const held = waehle(r, alle, f => altD.has(f) ? 0 : passt(f, 'drop')), zweit = waehle(r, alle, f => f === held || altD.has(f) ? 0 : passt(f, 'drop'));
     const anfang = erst === 'drop' ? held : waehle(r, alle, f => altF.has(f) || f === held || f === 'blume' ? 0 : passt(f, erst));
     // Besetzung: nur gut die Hälfte aller Formen spielt mit, darum sieht jede Show anders aus. Für jeden Abschnitt müssen genug dabei sein
@@ -127,18 +127,31 @@ const REGIE = (() => {
     return { held, zweit, anfang, besetzung: [...B], passt, farben: farbwelt(r, h, nicht('a', 2).has('silber')), pinsel: waehle(r, Object.keys(PINSEL), p => altP.has(p) ? 0 : p === 'fein' ? 2 : 1), kick: eins(r, [0, 0, 1, 2]), funken: eins(r, [0, 1, 2]), muster: eins(r, [0, 1, 2, 3, 4, 4]), viel: zw(r, 0.55, 1.35), spuren: new Set(Object.keys(SPUR).filter(() => r() < 0.6)), baender: [b1, b2], auftritt: eins(r, ['fliegen', 'wachsen', 'staub']) };
   }
 
+  // Abschnitte mit den gezählten Kicks abgleichen. Ein „Drop“ ohne Kick ist noch der Aufbau davor. Umgekehrt ist es ein Drop, wo der Kick nach mindestens vier Takten Pause voll einsetzt oder das Ohr einen Drop
+  // gehört hat (D.aufbau), auch wenn der Abschnitt Groove heißt: davon werden die ersten 8 Takte zum Drop. Anlass: Bei einem echten Track stand der erste Drop bei 15 s, gehört hatte ihn das Ohr bei 28 s.
+  const kicksIn = (D, a, b) => { let n = 0; for (let i = 0; i < D.kicks.length; i += 2) if (D.kicks[i] >= a && D.kicks[i] < b) n++; return n; };
+  function abgleich(D, bar) {
+    const T = D.teile.map(s => Object.assign({}, s)), B = D.beatS, dichte = (a, b) => b - a < B ? 0 : kicksIn(D, a - 0.2 * B, b - 0.2 * B) * B / (b - a), vorn = s => dichte(s.t0, Math.min(s.t1, s.t0 + 4 * bar)), gehoert = s => !!D.aufbau && D.aufbau.drops.some(d => Math.abs(d.t - s.t0) < bar);
+    if (D.kicks.length > 64) for (let i = 0; i < T.length; i++) {
+      const s = T[i], n = T[i + 1], k = vorn(s);
+      if (s.typ === 'drop' && k < 0.3 && !gehoert(s)) s.typ = n && vorn(n) > 0.6 ? 'buildup' : 'break';
+      else if (s.typ === 'groove' && k > 0.7 && s.t0 > 3.5 * bar && (gehoert(s) || dichte(s.t0 - 4 * bar, s.t0) < 0.15)) { s.typ = 'drop'; if (s.t1 - s.t0 > 12 * bar) { T.splice(i + 1, 0, { typ: 'groove', t0: s.t0 + 8 * bar, t1: s.t1 }); s.t1 = s.t0 + 8 * bar; i++; } }
+    }
+    T.forEach((s, i) => { s.knall = s.typ === 'drop' && (!i || T[i - 1].typ !== 'drop' || gehoert(s)); }); return T;
+  }
+
   // ===== Drehbuch =====
   function bauen(D, saat, zuletzt) {
-    saat = saat === undefined ? zahl(D.name + '|' + D.dauer.toFixed(1)) : saat >>> 0; const r = wuerfel(saat), S = entwurf(D, r, zuletzt || []), bar = 4 * D.beatS, takt1 = D.beat0 + D.eins * D.beatS, K = [], benutzt = {};
+    saat = saat === undefined ? zahl(D.name + '|' + D.dauer.toFixed(1)) : saat >>> 0; const r = wuerfel(saat), bar = 4 * D.beatS, T = abgleich(D, bar), S = entwurf(D, r, zuletzt || [], T), takt1 = D.beat0 + D.eins * D.beatS, K = [], benutzt = {};
     // Abschnitte auf höchstens 16 Takte teilen: länger bleibt keine Form unverändert stehen
     const teile = [], roh = [];
-    for (const s of D.teile) { if (s.typ === 'buildup' && s.t1 - s.t0 > 18 * bar) { roh.push({ typ: 'break', t0: s.t0, t1: s.t1 - 16 * bar }, { typ: 'buildup', t0: s.t1 - 16 * bar, t1: s.t1 }); } else roh.push(s); }   // ein Aufbau dauert höchstens 16 Takte, davor ist es noch Break
+    for (const s of T) { if (s.typ === 'buildup' && s.t1 - s.t0 > 18 * bar) { roh.push({ typ: 'break', t0: s.t0, t1: s.t1 - 16 * bar }, { typ: 'buildup', t0: s.t1 - 16 * bar, t1: s.t1 }); } else roh.push(s); }   // ein Aufbau dauert höchstens 16 Takte, davor ist es noch Break
     for (const s of roh) {
       const takte = Math.max(1, Math.round((s.t1 - s.t0) / bar)), st = s.typ === 'buildup' ? 1 : Math.max(1, Math.ceil((takte - 4) / 16)); let a = s.t0;
-      for (let i = 0; i < st; i++) { const e = i === st - 1 ? s.t1 : takt1 + bar * Math.round((s.t0 + (i + 1) * 16 * bar - takt1) / bar); if (e - a < 2 * bar && teile.length) { teile[teile.length - 1].t1 = e; } else teile.push({ typ: ART[s.typ] ? s.typ : 'groove', t0: a, t1: e, nr: i }); a = e; }
+      for (let i = 0; i < st; i++) { const e = i === st - 1 ? s.t1 : takt1 + bar * Math.round((s.t0 + (i + 1) * 16 * bar - takt1) / bar); if (e - a < 2 * bar && teile.length) { teile[teile.length - 1].t1 = e; } else teile.push({ typ: ART[s.typ] ? s.typ : 'groove', t0: a, t1: e, nr: i, knall: !i && !!s.knall }); a = e; }
     }
     if (!teile.length) teile.push({ typ: 'groove', t0: 0, t1: D.dauer, nr: 0 });
-    const knall = i => teile[i] && teile[i].typ === 'drop' && !(i && teile[i - 1].typ === 'drop'); let fi = 0, vor = null, dropNr = 0;
+    const knall = i => !!teile[i] && !!teile[i].knall; let fi = 0, vor = null, dropNr = 0;
     teile.forEach((s, i) => {
       const drop = knall(i), rolle = n => n % 2 ? S.zweit : S.held, geheim = knall(i + 1) ? rolle(dropNr + (drop ? 1 : 0)) : null; let form;   // geheim = kommt gleich im Drop, wird vorher nicht verraten
       if (!i) form = S.anfang;
@@ -146,7 +159,7 @@ const REGIE = (() => {
       else if (s.typ === 'buildup' && vor.form !== geheim && !KAMERA[vor.form].d && r() < 0.4) form = vor.form;
       else { const acid = mittel(D, 2, s.t0 - 8 * bar, s.t1), g = f => f === vor.form || f === geheim ? 0 : S.passt(f, s.typ) / (1 + 2.5 * (benutzt[f] || 0)) * (f === 'blume' ? Math.min(1, 4 * acid * acid) : 1); form = waehle(r, S.besetzung, g) || waehle(r, Object.keys(FORM), g); }
       benutzt[form] = (benutzt[form] || 0) + 1; if (vor && s.typ !== 'buildup') fi++; const KA = KAMERA[form], takte = (s.t1 - s.t0) / bar;
-      const k = { t0: s.t0, t1: s.t1, typ: s.typ, form, farbe: vor && s.typ === 'buildup' ? vor.farbe : S.farben.nimm(fi, drop), saat: r(), dir: pm(r) };
+      const k = { t0: s.t0, t1: s.t1, typ: s.typ, knall: drop, form, farbe: vor && s.typ === 'buildup' ? vor.farbe : S.farben.nimm(fi, drop), saat: r(), dir: pm(r) };
       // Werte der Form: in langen Kapiteln verwandelt sie sich nach 8 Takten, die Klangfigur alle 4
       k.jeBar = form === 'klang' ? 4 : 8; k.v = []; const wn = form === 'klang' ? 4 : takte >= 12 ? 2 : 1; for (let j = 0; j < wn; j++) k.v.push(WERTE[form](r)); if (form === 'klang') k.v.forEach(x => { if (x[2] !== k.v[0][2]) { const y = [4, 6, 8, 5][Math.floor(r() * 4)]; x[0] = k.v[0][2] ? y : Math.min(6, y - 2); x[1] = k.v[0][2] ? 3 : y + 1; x[2] = k.v[0][2]; x[3] = k.v[0][2] ? 0.4 : x[3] < 0 ? -1 : 1; } });
       // Kopien sind klein: weniger Linien, sonst verschwimmen sie
@@ -164,9 +177,9 @@ const REGIE = (() => {
       if (drop) dropNr++; K.push(k); vor = k;
     });
     // Aufbau vor jedem Drop: vom Beginn des Buildups (sonst die letzten 4 Takte) bis zum Drop. Echt ist er nach Break oder Buildup, oder wenn davor mindestens 4 Takte lang kein Kick war (dann ist es der erste Einsatz)
-    const drops = [], kicksIn = (a, b) => { let n = 0; for (let i = 0; i < D.kicks.length; i += 2) if (D.kicks[i] >= a && D.kicks[i] < b) n++; return n; };
-    K.forEach((k, i) => { if (k.typ !== 'drop' || (i && K[i - 1].typ === 'drop')) return; const v = K[i - 1], t0 = v && v.typ === 'buildup' ? v.t0 : k.t0 - 4 * bar; let st = 0.6; if (D.aufbau) for (const d of D.aufbau.drops) if (Math.abs(d.t - k.t0) < 2 * bar) st = Math.max(st, d.staerke);
-      drops.push({ t: k.t0, von: Math.max(0, t0), staerke: st, echt: !!v && (v.typ === 'buildup' || v.typ === 'break' || (k.t0 > 4 * bar && kicksIn(k.t0 - 4 * bar, k.t0 - 0.5 * D.beatS) < 2)) }); });
+    const drops = [];
+    K.forEach((k, i) => { if (!k.knall) return; const v = K[i - 1], t0 = v && v.typ === 'buildup' ? v.t0 : k.t0 - 4 * bar; let st = 0.6, da = false; if (D.aufbau) for (const d of D.aufbau.drops) if (Math.abs(d.t - k.t0) < 2 * bar) { st = Math.max(st, d.staerke); da = true; }
+      drops.push({ t: k.t0, von: Math.max(0, t0), staerke: st, echt: !!v && (da || v.typ === 'buildup' || v.typ === 'break' || (k.t0 > 4 * bar && kicksIn(D, k.t0 - 4 * bar, k.t0 - 0.5 * D.beatS) < 2)) }); });
     const haupt = drops.length ? K.find(k => k.t0 === drops[0].t).form : S.held;
     return { D, K, drops, bar, takt1, saat, S, merke: { f: K[0].form, d: haupt, h: Math.round(K[0].farbe.h), p: S.pinsel, a: S.farben.art, b: S.baender[0][0] }, name: NAME[haupt] + ' in ' + S.farben.nimm(0, false).name,
       text: '#' + saat.toString(16) + ' ' + S.farben.art + ', ' + S.pinsel + ', Kick ' + S.kick + ', Auftritt ' + S.auftritt + ' | ' + K.map(k => Math.floor(k.t0 / 60) + ':' + String(Math.floor(k.t0 % 60)).padStart(2, '0') + ' ' + k.typ + ' = ' + k.form + (k.ord.art === 'allein' ? '' : ' ' + k.ord.k[1] + '×' + k.ord.art) + '/' + k.farbe.name + '/' + k.spur).join(' · ') };

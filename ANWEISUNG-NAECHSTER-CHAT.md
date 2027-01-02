@@ -17,6 +17,7 @@ Diese Datei ist vollständig. Sie muss ohne weitere Infos funktionieren: im neue
 ## ZUERST LESEN: Neue Welt (Testseite, `welt/`)
 - Seit 02.01.2027 gibt es neben der App eine eigene Testseite mit neuem Grafik-Motor (WebGPU): inkognito420.github.io/new-milkdrop-/welt/ . **Wer daran arbeitet, liest nur `welt/README.md`** (kurz) und die Grundregeln oben, den Rest dieser Datei nicht: er betrifft die alte App und kostet nur Limit.
 - Testseite 2 (02.01.2027): jede Show wird neu ausgelost, weil Emmo die erste Fassung „immer gleich“ fand. 16 statt 10 Formen, Würfel-Knopf, automatische Blende. Einzelheiten nur in `welt/README.md`.
+- Testseite 3: Korrekturen aus dem ersten iPhone-Protokoll (Schärfe, Würfel, erster Drop).
 - Abmachung mit Emmo (01.01.2027): Build 131 ist online, danach **bleibt die alte App stehen** (nur Fehler beheben). Gewinnt die neue Welt gegen seine Lieblings-Sterne, kommen Baukasten und Generator dorthin. Wenn nicht, geht es hier mit Build 132 (Baukasten Teil 2) weiter.
 - Sein iPhone hat iOS 27 und kann WebGPU (Würfel-Test am 01.01.2027 bestanden). „iPhone OS 18_7“ im Protokoll ist eine feste Nummer von Apple, echt ist „Version/…“.
 

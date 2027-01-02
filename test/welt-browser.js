@@ -25,13 +25,20 @@ let fehl = 0; const check = (n, ok, d = '') => { if (!ok) fehl++; console.log((o
   const soll = new Set(); for (const [a, n] of [[8, 16], [32, 16], [48, 6]]) for (let k = a * 4; k < (a + n) * 4; k++) soll.add(k); const ist = new Set(D.kicks.map(t => Math.round((t - 0.35) / bt)));
   check('alle 152 Kicks gefunden, höchstens 2 zu viel', [...soll].every(k => ist.has(k)) && [...ist].filter(k => !soll.has(k)).length <= 2, 'gefunden ' + ist.size);
   check('Drop genau auf der Eins von Takt 33', D.drops.some(t => Math.abs(t - (0.35 + 128 * bt)) < 0.02) && D.teile.some(s => s[0] === 'drop' && Math.abs(s[1] - (0.35 + 128 * bt)) < 0.02), JSON.stringify(D.teile));
-  if (!await p.evaluate(() => document.body.classList.contains('da'))) await p.mouse.click(195, 300); await p.waitForTimeout(400); const box = await p.locator('#streifen').boundingBox(); await p.mouse.click(box.x + box.width * 0.6, box.y + 17); await p.waitForTimeout(500);
+  await p.evaluate(() => document.body.classList.remove('da')); await p.mouse.click(195, 300); await p.waitForTimeout(400);   // Leiste mit einem Tipp frisch holen, sonst blendet sie sich manchmal genau jetzt aus
+   const box = await p.locator('#streifen').boundingBox(); await p.mouse.click(box.x + box.width * 0.6, box.y + 17); await p.waitForTimeout(500);
   const t2 = await p.evaluate(() => document.getElementById('ton').currentTime); check('Springen im Streifen', Math.abs(t2 - 0.6 * 97.35) < 3, t2); await p.click('#mehr'); check('Protokoll zeigt Kapitel', /Kapitel \d+\//.test(await p.textContent('#log')));
   // Jede Show anders: der Würfel, und derselbe Track noch einmal geladen
   const show = () => p.evaluate(() => { const B = WELT.buch(); return { t: B.text.slice(B.text.indexOf('|')), f: B.K[0].form, z: JSON.parse(localStorage.getItem('nmd:welt-zuletzt') || '[]').map(x => x.f) }; }), s1 = await show(); await p.click('#wuerfel'); const s2 = await show();
   check('Würfel: andere Show, anderer Anfang', s1.t !== s2.t && s1.f !== s2.f && s2.z[0] === s2.f && s2.z[1] === s1.f, JSON.stringify([s1.f, s2.f, s2.z]));
-  await p.evaluate(() => WELT.spiele(0, true)); await p.waitForFunction(() => document.body.dataset.z === 'laeuft', null, { timeout: 60000 }).catch(() => {}); const s3 = await show();
-  check('derselbe Track noch einmal: wieder anders', s3.t !== s1.t && s3.t !== s2.t && ![s1.f, s2.f].includes(s3.f) && await p.evaluate(() => LOG.some(z => /Track bekannt/.test(z))), JSON.stringify([s1.f, s2.f, s3.f]));
+  // 15 schnelle Würfe an einer Stelle: nie eine der letzten fünf Formen, nie dieselbe Farbe wie eben
+  const wurf = await p.evaluate(() => { const A = [], h = []; let fehler = 0, zeit = 0; for (let i = 0; i < 15; i++) { const k = WELT.kapitelBei(WELT.buch(), document.querySelector('audio').currentTime); A.unshift(k.form); const t0 = performance.now(); WELT.neueShow(); zeit = Math.max(zeit, performance.now() - t0); const m = WELT.kapitelBei(WELT.buch(), document.querySelector('audio').currentTime); if (A.slice(0, 5).includes(m.form) || m.farbe.name === k.farbe.name) fehler++; h.push(m.form + '/' + m.farbe.name); } return { fehler, zeit: Math.round(zeit), h }; });
+  check('15 Würfe: immer eine andere Form und Farbe an dieser Stelle', wurf.fehler === 0, JSON.stringify(wurf));
+  const u = await p.evaluate(() => [[37, 8, false, 2], [37, 8, true, 2], [30, 6, false, 2], [40, 25, false, 2], [40, 25, true, 2], [60, 7, false, 2], [60, 11, false, 2], [60, 10, false, 2], [60, 10, false, 1], [60, 11, false, 1]].map(a => WELT.urteil(...a)));
+  check('Schärfe: nur ein überlasteter Grafikchip senkt sie, nicht das Hören eines Tracks', JSON.stringify(u) === '[0,0,0,-1,0,1,0,0,1,0]', JSON.stringify(u));
+  const nm = await p.evaluate(() => ['KI\u00e2\u00a7\u00b8KI - 5 Mins Of Acid.flac', 'T\u00fcrkis \u2013 \u00c4\u00d6.mp3', 'Stra\u00dfe.wav'].map(WELT.schoen)); check('Zerschossene Dateinamen', nm[0] === 'KI/KI - 5 Mins Of Acid' && nm[1] === 'T\u00fcrkis \u2013 \u00c4\u00d6' && nm[2] === 'Stra\u00dfe', JSON.stringify(nm));
+  const s0 = await show(); await p.evaluate(() => WELT.spiele(0, true)); await p.waitForFunction(() => document.body.dataset.z === 'laeuft', null, { timeout: 60000 }).catch(() => {}); const s3 = await show();
+  check('derselbe Track noch einmal: wieder anders', s3.t !== s0.t && s3.f !== s0.f && await p.evaluate(() => LOG.some(z => /Track bekannt/.test(z))), JSON.stringify([s0.f, s3.f]));
   await p.click('#spiel'); await p.waitForTimeout(200); check('Pause', await p.evaluate(() => document.getElementById('ton').paused));
   // Das Bild selbst: zweiter Motor, der in eine Datei statt auf den Schirm malt (die Schleife der Seite steht so lange still)
   const r = await p.evaluate(async () => {

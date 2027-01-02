@@ -24,7 +24,8 @@ Seite: https://inkognito420.github.io/new-milkdrop-/welt/ · eigener Ordner, New
 - **Pro Show** (`entwurf`): Hauptrolle und zweite Rolle (wechseln sich in den Drops ab), erste Form, Besetzung (rund 10 von 16 Formen), Farbwelt (Farbton + Regel, wie er wandert), Pinsel (Korn, Striche, Perlen), Kick-Art (Beule, Dreher, Stauchung), Art der Hat-Funken, zwei Arten des 303-Bandes (Ring, Spirale, Flügel, Spule, jeweils ein- bis achtfach um die Mitte), Auftritt.
 - **Pro Kapitel:** Werte der Form (`WERTE`: Zahl der Arme, Zacken, Drall …; lange Kapitel wechseln nach 8 Takten, die Klangfigur alle 4), Anordnung (`anordnung`: allein, Kranz, Schachtel, Stern, Spiegel, Turm), Farbe, Spur, Kamerafahrt.
 - **Gedächtnis** (`zuletzt`, 8 Shows): Die letzten 6 Anfänge, 3 Hauptrollen, Farbtöne, 2 Arten des 303-Bandes und der letzte Pinsel sind gesperrt.
-- **Würfel-Knopf:** derselbe Track, dieselbe Stelle, neue Show.
+- **Würfel-Knopf:** derselbe Track, dieselbe Stelle, neue Show. Es wird so lange gelost, bis an dieser Stelle keine der letzten fünf Formen und eine andere Farbe steht.
+- **Abgleich** (`abgleich`): Ein Abschnitt „drop“ ohne Kick wird zum Aufbau. Ein Groove, in dem der Kick nach vier Takten Pause voll einsetzt oder in dem das Ohr einen Drop gehört hat, beginnt mit 8 Takten Drop.
 - Die Form des nächsten Drops wird im Kapitel davor nie gezeigt (`geheim`).
 
 ## Neue Form dazubauen
@@ -50,8 +51,9 @@ Seite: https://inkognito420.github.io/new-milkdrop-/welt/ · eigener Ordner, New
 - Aussehen lässt sich in der Sandbox ansehen: `MOTOR.start(canvas, { foto: true })` malt in ein Bild statt auf den Schirm. Chromium braucht `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --disable-gpu-watchdog`, für die echte Seite zusätzlich die Vulkan-Schalter aus dem Test.
 - Zweitprüfung der WGSL-Programme: `naga` (Übersetzer von Firefox). Safaris eigener Übersetzer läuft nur auf Apple-Geräten.
 
-## Stand (02.01.2027, Testseite 2)
-- Emmo hat Testseite 1 getestet: „hat was“, war aber immer gleich. Bildrate, Wärme und ob der Kick genau sitzt, hat er noch nicht gemeldet (Protokoll fehlt).
-- **Testseite 2 ist nicht am iPhone gesehen.** Die 16 Formen rechnen etwas mehr als vorher, die Qualitäts-Automatik fängt das auf.
+## Stand (02.01.2027, Testseite 3)
+- **Erstes Protokoll vom iPhone** (Testseite 2, iOS 27.3.1, 3 Minuten, 17 Würfe): 60 Bilder/s, Grafikchip 8 bis 11 ms, keine Fehler, Track in 5,8 s gehört. Ob die Shows verschieden genug sind und ob der Kick sitzt, hat Emmo noch nicht gesagt.
+- **Daraus repariert (Testseite 3, nicht am iPhone gesehen):** Die Schärfe sank beim Einlesen des Tracks (37 Bilder/s bei freiem Chip) und kam nie zurück, er sah die ganze Zeit 472×834 statt 566×1000 und 130 statt 170 Tausend Teilchen. 3 von 17 Würfen zeigten dieselbe Form noch einmal. Ein Abschnitt „drop“ stand bei 15 s, gehört hatte das Ohr den Drop bei 28 s. Zerschossene Dateinamen werden lesbar angezeigt.
+- Abtastung: Dekodiert mit 48 kHz, Klangrollen 60 Mal und Klangbild 30 Mal pro Sekunde, Kick-Anschläge in Schritten von 2,5 ms.
 - Gemessen an einem echten Track (4:41, 147 BPM): Raster 8 ms neben dem Kick-Klick, keine Drift, 423 Kicks, alle drei großen Drops auf der Eins. Künstliche Tracks: 278 von 278 Kicks (1 zu viel) und 152 von 152.
 - Ein Kick zählt nur, wenn Anschlag (150–600 Hz), voller Tiefbass (unter 110 Hz) und die Klangrolle zusammenkommen. Vorher zündete ein Stimm-Schnipsel einen Drop zwei Schläge zu früh.

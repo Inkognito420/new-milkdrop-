@@ -39,4 +39,14 @@ assert.strictEqual(formen.size, Object.keys(R.FORM).length, 'nicht jede Form kom
   // Ruhebild: vier Kapitel, jedes Mal andere
   const a = R.ruhe(1, []), b = R.ruhe(2, [a.merke]); assert.strictEqual(a.K.length, 4); assert.notStrictEqual(a.K[0].form, b.K[0].form);
 }
+// 4) Abschnitte gegen Kicks: Aufbau wie in Emmos Protokoll vom 02.01.2027 (Abschnitt „drop“ bei 15 s, gehört hat das Ohr den Drop bei 28 s). Der Knall gehört dahin, wo der Kick einsetzt
+{
+  const beat = 60 / 145, S = [['intro', 0], ['drop', 14.9], ['groove', 28.1], ['break', 81.1], ['drop', 107.6], ['break', 120.8], ['drop', 134.1], ['groove', 147.3]], N = 60 * 180;
+  const track = (ab, drops) => { const K = []; for (let t = 1.66; t < 180; t += beat) if (t >= ab - 0.05 && !(t >= 81.05 && t < 107.55) && !(t >= 120.75 && t < 134.05)) K.push(t, 1);
+    return { name: 'acid', dauer: 180, beatS: beat, beat0: 1.66, eins: 0, teile: S.map(([typ, t0], i) => ({ typ, t0, t1: i + 1 < S.length ? S[i + 1][1] : 180 })), aufbau: { drops: drops.map(t => ({ t, staerke: 0.7 })) }, fps: 60, ch: 16, n: N, d: new Uint8Array(N * 16).fill(90), spN: N >> 1, kicks: Float32Array.from(K), hats: new Float32Array(0) }; };
+  const knalle = D => R.bauen(D, 5, []).drops.map(d => Math.round(d.t));
+  assert.deepStrictEqual(knalle(track(28.1, [28.1, 107.6, 134.1])), [28, 108, 134], 'Drop ohne Kick darf nicht knallen'); assert.deepStrictEqual(knalle(track(28.1, [107.6, 134.1])), [28, 108, 134], 'Kick-Einsatz nach langer Pause ist ein Drop, auch wenn ihn sonst nichts meldet');
+  assert.deepStrictEqual(knalle(track(14.9, [28.1, 107.6, 134.1])), [15, 28, 108, 134], 'gehörter Drop mitten im Groove fehlt'); assert.deepStrictEqual(knalle(track(14.9, [107.6, 134.1])), [15, 108, 134], 'Groove ohne gehörten Drop darf nicht knallen');
+  const B = R.bauen(track(28.1, [28.1]), 5, []); assert.strictEqual(B.K.find(k => Math.abs(k.t0 - 14.9) < 0.1).typ, 'buildup'); const d = B.drops[0]; assert.ok(d.echt && Math.abs(d.von - 14.9) < 0.1, 'Aufbau vor dem ersten Drop fehlt');
+}
 console.log('welt.test.js: ok (' + skripte.length + ' Skripte, ' + kap + ' Kapitel geprüft)');
