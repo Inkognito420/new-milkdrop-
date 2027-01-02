@@ -235,7 +235,7 @@ fn formen(id: f32, r: vec4f, v: vec4f) -> vec4f {
 fn fahrt(id: f32) -> f32 { if (abs(id - 3.0) < 0.5) { return 0.68 / U.takt.w; } if (abs(id - 6.0) < 0.5) { return 0.19 / U.takt.w; } return 0.0; }   // so schnell kommen Tunnel und Landschaft näher
 fn straff(id: f32) -> f32 {   // feine Zeichnungen brauchen eine straffe Feder und wenig Strömung, sonst verwischen sie
   var o = 0.0;
-  switch (i32(id + 0.5)) { case 3, 6: { o = 1.0; } case 11, 12, 15: { o = 0.90; } case 10, 13: { o = 0.75; } case 14: { o = 0.60; } case 4: { o = 0.45; } case 2, 5, 8: { o = 0.15; } default: {} }
+  switch (i32(id + 0.5)) { case 3, 6: { o = 1.0; } case 11, 12, 15: { o = 0.90; } case 10, 13: { o = 0.75; } case 14: { o = 0.60; } case 4, 5: { o = 0.50; } case 2, 8: { o = 0.25; } default: {} }
   return o;
 }
 fn fest(id: f32) -> bool { return abs(id - 3.0) < 0.5 || abs(id - 6.0) < 0.5; }   // Tunnel und Landschaft stehen fest vor der Kamera, alles andere dreht sich

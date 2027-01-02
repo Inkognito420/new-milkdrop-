@@ -51,12 +51,12 @@ const REGIE = (() => {
   // ===== Werte der Formen: die lost jedes Kapitel neu aus (was sie bedeuten, steht in kern.js bei der Form) =====
   const ENG = { 3: 0.50, 4: 0.44, 5: 0.382, 6: 0.333, 7: 0.308, 8: 0.293 };   // bei dieser Verkleinerung berühren sich die Arme des Fraktals gerade
   const WERTE = {
-    galaxie: r => [eins(r, [2, 2, 3, 4, 5, 7]), zw(r, 1.6, 4.4) * pm(r), r() * r(), r() < 0.4 ? zw(r, 0.10, 0.35) : 0],
+    galaxie: r => [eins(r, [2, 2, 3, 4, 5, 7]), zw(r, 1.6, 4.4) * pm(r), 0.5 * r() * r(), r() < 0.4 ? zw(r, 0.10, 0.35) : 0],
     kugel: r => [Math.round(zw(r, 14, 44)), eins(r, [2, 2, 2, 1, 1.3, 4, 8]), zw(r, 0.28, 0.58), eins(r, [2, 3, 4, 5, 6, 8])],
     knoten: r => [...eins(r, [[2, 3], [3, 4], [2, 5], [3, 5], [3, 2], [4, 3], [5, 3], [5, 2], [2, 7], [3, 7], [4, 5], [1, 6]]), Math.round(zw(r, 4, 13)), zw(r, 0.05, 0.13)],
     tunnel: r => [eins(r, [0, 0, 3, 4, 5, 6, 8]), r() < 0.5 ? 0 : zw(r, 0.02, 0.14) * pm(r), zw(r, 0.35, 0.60), eins(r, [2, 3, 4, 6, 8])],
     gitter: r => [eins(r, [4, 5, 6, 7, 9]), r() < 0.45 ? 0 : zw(r, 0.25, 1.1) * pm(r), r() < 0.4 ? 0 : zw(r, 0.3, 1), zw(r, 3, 8)],
-    hopf: r => [eins(r, [3, 4, 5, 6]), Math.round(zw(r, 10, 34)), ...eins(r, [[1, 1], [1, 1], [2, 1], [1, 2], [3, 1], [3, 2], [2, 3]])],
+    hopf: r => [eins(r, [2, 3, 3, 4]), Math.round(zw(r, 6, 17)), ...eins(r, [[1, 1], [1, 1], [2, 1], [1, 2], [3, 1], [3, 2], [2, 3]])],
     land: r => [r() < 0.5 ? 0 : 1, zw(r, -1.2, 1.0), r() < 0.4 ? 1 : 0, r() < 0.5 ? 0 : zw(r, 0.3, 1.1)],
     auge: r => [Math.round(zw(r, 80, 230)), eins(r, [1, 1, 0.20, 0.30, 0.5]), zw(r, 0.03, 0.14), eins(r, [0, 0, 3, 4, 5, 6, 8])],
     helix: r => [eins(r, [1, 2, 2, 3, 4, 5]), zw(r, 1.0, 3.6) * pm(r), zw(r, -0.6, 0.9), eins(r, [0, 0.2, 0.34, 0.45])],
@@ -70,13 +70,13 @@ const REGIE = (() => {
   };
   // Anordnung: wie viele Kopien der Form wo stehen. Nummern wie in kern.js bei platz()
   const ORDNUNG = { allein: 0, kranz: 1, schachtel: 2, stern: 3, spiegel: 4, turm: 5 };
-  const KANN = { galaxie: ['kranz', 'schachtel', 'stern', 'turm'], kugel: ['kranz', 'schachtel', 'turm'], knoten: ['kranz', 'schachtel', 'stern', 'turm'], gitter: ['kranz', 'schachtel', 'turm'], hopf: ['kranz', 'schachtel', 'stern', 'turm'], auge: ['kranz', 'turm'], helix: ['stern', 'spiegel'], blume: ['kranz', 'schachtel', 'turm'],
-    kristall: ['kranz', 'schachtel', 'stern', 'spiegel', 'turm'], fraktal: ['kranz', 'schachtel', 'turm'], seide: ['stern', 'stern', 'spiegel'], klang: ['kranz', 'turm'], sonne: ['kranz', 'schachtel', 'turm'], ringe: ['kranz', 'schachtel', 'turm'], tunnel: [], land: [] };
+  const KANN = { galaxie: ['kranz', 'schachtel', 'turm'], kugel: ['kranz', 'schachtel', 'turm'], knoten: ['kranz', 'schachtel', 'turm'], gitter: ['kranz', 'schachtel', 'turm'], hopf: ['kranz', 'turm'], auge: ['kranz', 'turm'], helix: ['stern', 'spiegel'], blume: ['kranz', 'schachtel', 'turm'],
+    kristall: ['kranz', 'schachtel', 'turm'], fraktal: ['kranz', 'schachtel', 'turm'], seide: ['stern', 'stern', 'spiegel'], klang: ['kranz', 'turm'], sonne: ['kranz', 'schachtel', 'turm'], ringe: ['kranz', 'schachtel', 'turm'], tunnel: [], land: [] };
   function anordnung(r, form, wieOft, mehr) {   // mehr = mit jedem Drop werden es mehr Kopien
     const L = KANN[form]; if (!L.length || (r() > wieOft && form !== 'seide')) return { art: 'allein', k: [0, 1, 1, 0], r: 1, hell: 1 }; const art = eins(r, L), t = zw(r, 0.03, 0.12) * pm(r);
     if (art === 'kranz') { const n = Math.min(8, eins(r, [3, 4, 5, 6]) + mehr), g = n < 4 ? 0.50 : n < 6 ? 0.42 : 0.36; return { art, k: [1, n, g, t], r: 1.14, hell: Math.min(1.5, Math.max(0.7, n * g * g)) }; }
     if (art === 'schachtel') { const n = Math.min(4, eins(r, [2, 3]) + (mehr > 1 ? 1 : 0)); return { art, k: [2, n, zw(r, 0.45, 0.62), t * 2], r: 1, hell: 0.85 }; }
-    if (art === 'stern') return { art, k: [3, Math.min(8, eins(r, form === 'seide' ? [3, 4, 5, 6] : [2, 3, 3, 4]) + mehr), 1, t], r: 1, hell: 1 };
+    if (art === 'stern') return { art, k: [3, form === 'seide' ? Math.min(7, eins(r, [3, 4, 5, 6]) + mehr) : Math.min(4, eins(r, [2, 3]) + mehr), 1, t], r: 1, hell: 1 };
     if (art === 'spiegel') return { art, k: [4, r() < 0.5 ? 2 : 4, 1, 0], r: 1, hell: 1 };
     const n = eins(r, [2, 3, 3]), g = n > 2 ? 0.74 : 0.86; return { art, k: [5, n, g, 0], r: g, hell: n * g * g };
   }
@@ -149,12 +149,14 @@ const REGIE = (() => {
       const k = { t0: s.t0, t1: s.t1, typ: s.typ, form, farbe: vor && s.typ === 'buildup' ? vor.farbe : S.farben.nimm(fi, drop), saat: r(), dir: pm(r) };
       // Werte der Form: in langen Kapiteln verwandelt sie sich nach 8 Takten, die Klangfigur alle 4
       k.jeBar = form === 'klang' ? 4 : 8; k.v = []; const wn = form === 'klang' ? 4 : takte >= 12 ? 2 : 1; for (let j = 0; j < wn; j++) k.v.push(WERTE[form](r)); if (form === 'klang') k.v.forEach(x => { if (x[2] !== k.v[0][2]) { const y = [4, 6, 8, 5][Math.floor(r() * 4)]; x[0] = k.v[0][2] ? y : Math.min(6, y - 2); x[1] = k.v[0][2] ? 3 : y + 1; x[2] = k.v[0][2]; x[3] = k.v[0][2] ? 0.4 : x[3] < 0 ? -1 : 1; } });
-      const oft = { intro: 0.35, groove: 0.5, break: 0.3, buildup: 0.3, drop: 0.55, outro: 0.3 }[s.typ] * S.viel; k.ord = anordnung(r, form, i ? oft : 0.5, drop ? Math.min(3, dropNr) : 0);
+      // Kopien sind klein: weniger Linien, sonst verschwimmen sie
+      const duenner = { gitter: v => { v[0] = Math.min(v[0], 4); }, hopf: v => { v[1] = Math.max(5, Math.round(v[1] * 0.6)); }, kugel: v => { v[0] = Math.round(v[0] * 0.55); }, knoten: v => { v[2] = Math.min(v[2], 5); }, ringe: v => { v[0] = Math.min(v[0], 8); }, helix: v => { v[0] = Math.min(v[0], 2); } }[form];
+      const oft = { intro: 0.35, groove: 0.5, break: 0.3, buildup: 0.3, drop: 0.55, outro: 0.3 }[s.typ] * S.viel; k.ord = anordnung(r, form, i ? oft : 0.5, drop ? Math.min(3, dropNr) : 0); if (duenner && k.ord.art !== 'allein') k.v.forEach(duenner);
       { const alle = SPUR_WAHL[s.typ], gut = alle.filter(x => S.spuren.has(x)), w = (gut.length > 1 ? gut : alle).filter(x => !vor || x !== vor.spur || alle.length < 2); k.spur = form === 'tunnel' || form === 'land' ? eins(r, ['flamme', 'klar', 'flamme']) : eins(r, w.length ? w : alle); }
       const q = SPUR[k.spur]; k.ink = [1 + (q.ink[0] - 1) * zw(r, 0.6, 1.5), q.ink[1] * zw(r, 0.5, 1.7), q.ink[2] * zw(r, 0.6, 1.5), q.ink[3]]; k.zug = [(q.zug || 0) * zw(r, 0.7, 1.4), form === 'tunnel' ? 0 : eins(r, [0.5, 1.5, 0.5, 0, 1]) * Math.PI]; k.sg = q.sg * zw(r, 0.7, 1.4);
-      // Kamera: Startwinkel, Tempo, Kippung, Schräglage, Abstand am Anfang und am Ende des Kapitels
+      // Kamera: Startwinkel, Tempo, Kippung, Schräglage, Abstand am Anfang und am Ende des Kapitels (ganz nah heran nur, wenn die Form allein steht)
       k.g0 = vor ? zw(r, -0.6, 0.6) : zw(r, -3, 3); k.tempo = zw(r, 0.030, 0.085); k.ruck = s.typ === 'groove' || s.typ === 'drop' ? r() < 0.7 : false; k.neig = zw(r, KA.neig[0], KA.neig[1]); k.roll = KA.d || form === 'helix' ? 0 : zw(r, -0.45, 0.45);
-      const fahrt = KA.d || k.ord.art === 'turm' ? 'steht' : eins(r, ['steht', 'hinein', 'heraus', 'nah', 'nah']), nah = KA.nah || 1; k.ab = fahrt === 'hinein' ? [1.12, mix(nah, 1, 0.35)] : fahrt === 'heraus' ? [mix(nah, 1, 0.35), 1.10] : fahrt === 'nah' ? [nah, mix(nah, 1, 0.3)] : [1, 1];
+      const fahrt = KA.d || k.ord.art === 'turm' ? 'steht' : eins(r, k.ord.art === 'allein' ? ['steht', 'hinein', 'heraus', 'nah', 'nah'] : ['steht', 'hinein', 'heraus']), nah = Math.max(KA.nah || 1, s.typ === 'drop' ? 0.74 : 0); k.ab = fahrt === 'hinein' ? [1.12, mix(nah, 1, 0.35)] : fahrt === 'heraus' ? [mix(nah, 1, 0.35), 1.10] : fahrt === 'nah' ? [nah, mix(nah, 1, 0.3)] : [1, 1];
       // 303-Band: drei von zehn Kapiteln bleiben ohne
       const bd = i ? eins(r, S.baender) : S.baender[0]; k.band = form === 'tunnel' ? [1, 1] : form === 'land' ? [0.4, 1] : form === 'blume' || r() < 0.3 ? [-1, 1] : [bd[1], bd[2]]; k.muster = [r() < 0.7 ? S.muster : eins(r, [0, 1, 2, 3, 4]), zw(r, 0.35, 0.85)];
       // Umbau: normal beginnt er einen Takt vorher und rastet auf der Eins ein; beim Drop erst mit dem Knall, in den Break hinein langsam
