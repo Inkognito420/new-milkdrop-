@@ -33,7 +33,7 @@ body[data-z=laeuft].da #leiste,body[data-z=laeuft].mehr #leiste{opacity:1;pointe
 #streifen i{position:absolute;top:13px;height:8px;border-radius:2px;opacity:.85}
 #kopf{position:absolute;top:7px;width:3px;height:20px;margin-left:-1px;border-radius:2px;background:#fff}
 .reihe{display:flex;align-items:center;justify-content:space-between}
-.reihe button{min-width:52px;height:48px;border-radius:24px;font-size:22px}
+.reihe button{min-width:52px;height:48px;border-radius:24px;font-size:22px;display:inline-flex;align-items:center;justify-content:center}
 #spiel{width:60px;height:60px;border-radius:30px;background:#d4ff1e;color:#0a0f02;font-size:19px}
 #mehrTafel{display:none;padding:10px 0 4px;border-top:1px solid #ffffff1c;margin-top:8px}
 body.mehr #mehrTafel{display:block}
@@ -53,7 +53,7 @@ body.panne #panne{display:flex}
 <input id="datei" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.flac,.caf,.ogg,.opus" multiple hidden>
 
 <section class="tafel" id="tLeer"><p class="klein">Die Grafik startet …</p></section>
-<section class="tafel" id="tStart"><h1>Neue Welt</h1><p id="satz">Lade einen Track. Ich höre ihn einmal durch, dann spielt die Welt genau diesen Track.</p><button class="gross" id="lade">Track laden</button><span class="klein">Testseite. Der Track bleibt auf deinem Handy.</span></section>
+<section class="tafel" id="tStart"><h1>Neue Welt</h1><p id="satz">Lade einen Track. Ich höre ihn einmal durch, dann spielt die Welt genau diesen Track. Jedes Mal anders.</p><button class="gross" id="lade">Track laden</button><span class="klein">Testseite 2. Der Track bleibt auf deinem Handy.</span></section>
 <section class="tafel" id="tHoert"><div id="name"></div><p>Ich höre den Track einmal durch. <span id="prozent"></span></p><div id="balken"></div></section>
 <section class="tafel" id="tBereit"><p id="info"></p><button class="gross" id="los">Los</button></section>
 <section class="tafel" id="tHalt"><h1>Geht hier nicht</h1><p id="haltText"></p><button class="gross" id="kopie2">Protokoll kopieren</button><a class="klein" href="../">Zurück zu New Milkdrop</a></section>
@@ -63,7 +63,7 @@ body.panne #panne{display:flex}
 <div id="leiste">
   <div id="titel"></div>
   <div id="streifen" role="slider" aria-label="Stelle im Track"><b id="kopf"></b></div>
-  <div class="reihe"><button id="plus" aria-label="Track laden">＋</button><button id="spiel" aria-label="Abspielen">▶</button><button id="weiter" aria-label="Nächster Track">⏭</button><button id="mehr" aria-label="Mehr">⋯</button></div>
+  <div class="reihe"><button id="plus" aria-label="Track laden">＋</button><button id="wuerfel" aria-label="Neue Show auswürfeln"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><g fill="currentColor" stroke="none"><circle cx="8.3" cy="8.3" r="1.5"/><circle cx="15.7" cy="8.3" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="8.3" cy="15.7" r="1.5"/><circle cx="15.7" cy="15.7" r="1.5"/></g></svg></button><button id="spiel" aria-label="Abspielen">▶</button><button id="weiter" aria-label="Nächster Track">⏭</button><button id="mehr" aria-label="Mehr">⋯</button></div>
   <div id="mehrTafel">
     <label>Bluetooth-Versatz <input id="bt" type="range" min="0" max="400" step="10" value="0"> <span id="btW">0 ms</span></label>
     <div id="log"></div>
@@ -71,16 +71,16 @@ body.panne #panne{display:flex}
   </div>
 </div>
 
-<script src="huelle.js?v=1"></script>
+<script src="huelle.js?v=2"></script>
 <script src="../js/analyse.js?b=131"></script>
 <script src="../js/08b-klangrollen.js?b=131"></script>
 <script>window.__AM_STEP = 13</script>
 <script src="../js/14-track-scan.js?b=131"></script>
 <script src="../js/14b-partitur.js?b=131"></script>
-<script src="ohr.js?v=1"></script>
-<script src="regie.js?v=1"></script>
-<script src="kern.js?v=1"></script>
-<script src="motor.js?v=1"></script>
-<script src="start.js?v=1"></script>
+<script src="ohr.js?v=2"></script>
+<script src="regie.js?v=2"></script>
+<script src="kern.js?v=2"></script>
+<script src="motor.js?v=2"></script>
+<script src="start.js?v=2"></script>
 </body>
 </html>
